@@ -134,7 +134,7 @@ export default async function DashboardPage() {
                       </MagicHoverLink>
                       <Link
                         href={`/t/${t.slug}`}
-                        className={buttonVariants({ variant: 'outline', size: 'sm' }) + ' sm:ml-auto'}
+                        className={buttonVariants({ variant: 'outline', size: 'sm' }) + ' h-10 sm:h-8 sm:ml-auto'}
                       >
                         Live page
                         <ExternalLinkIcon />
@@ -178,7 +178,7 @@ export default async function DashboardPage() {
                       </MagicHoverLink>
                       <Link
                         href={`/t/${t.slug}`}
-                        className={buttonVariants({ variant: 'outline', size: 'sm' }) + ' w-full'}
+                        className={buttonVariants({ variant: 'outline', size: 'sm' }) + ' h-10 w-full sm:h-8'}
                       >
                         Live page
                         <ExternalLinkIcon />
@@ -235,7 +235,7 @@ export default async function DashboardPage() {
                             </MagicHoverLink>
                             <Link
                               href={`/t/${t.slug}`}
-                              className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                              className={buttonVariants({ variant: 'outline', size: 'icon' })}
                               aria-label={`Open public page for ${t.name}`}
                             >
                               <ExternalLinkIcon />
