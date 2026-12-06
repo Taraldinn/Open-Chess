@@ -3,6 +3,7 @@ import { CalendarIcon, ExternalLinkIcon, PlusIcon, RadioIcon, ShieldCheckIcon, T
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { MagicHoverLink, MagicShimmerLink } from '@/components/ui/magic-link-button';
 import { ShineBorder } from '@/components/ui/shine-border';
 import {
   Table,
@@ -48,10 +49,10 @@ export default async function DashboardPage() {
             Active events at top, drafts and completed tournaments below.
           </p>
         </div>
-        <Link href="/t/new" className={buttonVariants()}>
-          <PlusIcon />
+        <MagicShimmerLink href="/t/new">
+          <PlusIcon className="size-4" />
           New tournament
-        </Link>
+        </MagicShimmerLink>
       </div>
 
       {tournaments.length === 0 ? (
@@ -61,10 +62,10 @@ export default async function DashboardPage() {
           <p className="mb-4 max-w-md text-sm text-muted-foreground">
             Create your first Swiss, Round Robin, Team Swiss, or Knockout event to start pairing.
           </p>
-          <Link href="/t/new" className={buttonVariants({ size: 'lg' })}>
-            <PlusIcon />
+          <MagicShimmerLink href="/t/new" size="lg">
+            <PlusIcon className="size-4" />
             Create tournament
-          </Link>
+          </MagicShimmerLink>
         </Card>
       ) : (
         <div className="flex flex-col gap-8">
@@ -117,19 +118,16 @@ export default async function DashboardPage() {
                       </span>
                     </div>
 
-                    <div className="mt-4 flex flex-wrap gap-2 border-t pt-3.5">
-                      <Link
-                        href={`/t/${t.slug}/manage/rounds`}
-                        className={buttonVariants({ size: 'sm' })}
-                      >
+                    <div className="mt-4 flex flex-wrap items-center gap-2 border-t pt-3.5">
+                      <MagicShimmerLink href={`/t/${t.slug}/manage/rounds`} size="sm">
                         Rounds &amp; results
-                      </Link>
-                      <Link
+                      </MagicShimmerLink>
+                      <MagicHoverLink
                         href={`/t/${t.slug}/manage/${t.format === 'team_swiss' ? 'teams' : 'players'}`}
-                        className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+                        size="sm"
                       >
                         {t.format === 'team_swiss' ? 'Teams' : 'Players'}
-                      </Link>
+                      </MagicHoverLink>
                       <Link
                         href={`/t/${t.slug}`}
                         className={buttonVariants({ variant: 'outline', size: 'sm' }) + ' ml-auto'}
@@ -188,12 +186,12 @@ export default async function DashboardPage() {
                         </TableCell>
                         <TableCell className="text-right">
                           <div className="inline-flex items-center gap-1.5">
-                            <Link
+                            <MagicHoverLink
                               href={`/t/${t.slug}/manage/${t.format === 'team_swiss' ? 'teams' : 'players'}`}
-                              className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+                              size="sm"
                             >
                               Manage
-                            </Link>
+                            </MagicHoverLink>
                             <Link
                               href={`/t/${t.slug}`}
                               className={buttonVariants({ variant: 'outline', size: 'sm' })}

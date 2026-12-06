@@ -14,10 +14,12 @@ import {
   UsersIcon,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
+import { MagicHoverLink } from '@/components/ui/magic-link-button';
 import { NumberTicker } from '@/components/ui/number-ticker';
 import { Progress } from '@/components/ui/progress';
 import { ShineBorder } from '@/components/ui/shine-border';
+import { ShinyButton } from '@/components/ui/shiny-button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   Table,
@@ -140,17 +142,14 @@ export function PublicPageClient({
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => setShareModalOpened(true)}>
-              <Share2Icon />
+          <div className="flex flex-wrap items-center gap-2">
+            <ShinyButton onClick={() => setShareModalOpened(true)} className="h-9 px-3.5">
+              <Share2Icon className="size-4" />
               Share
-            </Button>
-            <Link
-              href={`/t/${tournament.slug}/manage/rounds`}
-              className={buttonVariants({ variant: 'outline' })}
-            >
+            </ShinyButton>
+            <MagicHoverLink href={`/t/${tournament.slug}/manage/rounds`}>
               Arbiter desk
-            </Link>
+            </MagicHoverLink>
           </div>
         </div>
 

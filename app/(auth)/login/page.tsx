@@ -10,6 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
+import { ShimmerButton } from '@/components/ui/shimmer-button';
 import { notify } from '@/lib/notify';
 import { createClient } from '@/lib/supabase/client';
 import { getAuthCallbackUrl } from '@/lib/utils/url';
@@ -195,10 +196,17 @@ function LoginForm() {
               </div>
             </div>
 
-            <Button type="submit" size="lg" disabled={loading || googleLoading}>
-              {loading && <Loader2Icon className="animate-spin" />}
+            <ShimmerButton
+              type="submit"
+              disabled={loading || googleLoading}
+              background="var(--primary)"
+              shimmerColor="#ffffff"
+              borderRadius="10px"
+              className="h-10 w-full gap-2 px-5 py-2 text-sm font-semibold shadow-sm disabled:pointer-events-none disabled:opacity-50"
+            >
+              {loading && <Loader2Icon className="size-4 animate-spin" />}
               Send magic link
-            </Button>
+            </ShimmerButton>
           </form>
         )}
       </CardContent>

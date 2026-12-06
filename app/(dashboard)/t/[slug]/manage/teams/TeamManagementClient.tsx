@@ -32,8 +32,10 @@ import {
   removeTeamPlayerAction,
   revokeCaptainInviteAction,
   setTeamCaptainAction,
+  setTeamFlagAction,
   setTeamPlayerRoleAction,
 } from '@/lib/actions/teams';
+import { TeamFlagPicker } from '@/components/teams/TeamFlagPicker';
 import { ROSTER_LIMITS, summarizeRoster, validateRosterForPlay } from '@/lib/teams/roster';
 import { notify } from '@/lib/notify';
 import { getCanonicalSiteUrl } from '@/lib/utils/url';
@@ -49,6 +51,7 @@ export interface TeamPlayerItem {
 export interface TeamItem {
   id: string;
   name: string;
+  flag: string | null;
   seed: number | null;
   status: 'active' | 'withdrawn';
   captainPlayerId: string | null;
@@ -129,7 +132,20 @@ function TeamCard({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-lg font-semibold tracking-tight">{team.name}</h3>
+            <TeamFlagPicker
+              value={team.flag}
+              disabled={busy}
+              onChange={(nextFlag) =>
+                run(
+                  () => setTeamFlagAction(team.id, nextFlag),
+                  nextFlag ? `Team flag set to ${nextFlag}` : 'Team flag cleared'
+                )
+              }
+            />
+            <h3 className="text-lg font-semibold tracking-tight">
+              {team.flag ? `${team.flag} ` : ''}
+              {team.name}
+            </h3>
             {team.seed != null && <Badge variant="outline">Seed {team.seed}</Badge>}
             {team.status === 'withdrawn' && <Badge variant="destructive">Withdrawn</Badge>}
           </div>
@@ -264,6 +280,7 @@ export function TeamManagementClient({ tournamentId, tournamentSlug, initialTeam
   const router = useRouter();
   const [teams, setTeams] = useState<TeamItem[]>(initialTeams);
   const [newName, setNewName] = useState('');
+  const [newFlag, setNewFlag] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [, startTransition] = useTransition();
 
@@ -278,9 +295,10 @@ export function TeamManagementClient({ tournamentId, tournamentSlug, initialTeam
     if (!name) return;
     setAdding(true);
     try {
-      await createTeamAction({ tournamentId, name });
+      await createTeamAction({ tournamentId, name, flag: newFlag });
       setNewName('');
-      notify({ title: 'Team added', message: name, color: 'green' });
+      setNewFlag(null);
+      notify({ title: 'Team added', message: newFlag ? `${newFlag} ${name}` : name, color: 'green' });
       refresh();
     } catch (err) {
       notify({ title: 'Could not add team', message: errorMessage(err), color: 'red' });
@@ -308,6 +326,7 @@ export function TeamManagementClient({ tournamentId, tournamentSlug, initialTeam
           </div>
         </div>
         <div className="flex gap-2">
+          <TeamFlagPicker value={newFlag} onChange={setNewFlag} label={newFlag ? undefined : 'Flag'} />
           <Input
             aria-label="Team name"
             placeholder="Team name"

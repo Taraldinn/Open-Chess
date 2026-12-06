@@ -21,6 +21,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { ShimmerButton } from '@/components/ui/shimmer-button';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -285,10 +286,18 @@ export function PlayerList({
             <UploadIcon />
             Paste / CSV import
           </Button>
-          <Button onClick={onStartTournament} disabled={activeCount < 2 || isStarting}>
-            {isStarting ? <Loader2Icon className="animate-spin" /> : <PlayIcon />}
+          <ShimmerButton
+            type="button"
+            onClick={onStartTournament}
+            disabled={activeCount < 2 || isStarting}
+            background="var(--primary)"
+            shimmerColor="#ffffff"
+            borderRadius="10px"
+            className="h-8 gap-1.5 px-3.5 py-1.5 text-sm font-semibold shadow-sm disabled:pointer-events-none disabled:opacity-50"
+          >
+            {isStarting ? <Loader2Icon className="size-4 animate-spin" /> : <PlayIcon className="size-4" />}
             {tournamentStatus === 'draft' ? 'Start tournament (gen round 1)' : 'Go to rounds'}
-          </Button>
+          </ShimmerButton>
         </div>
       </div>
 

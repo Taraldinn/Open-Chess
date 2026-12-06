@@ -2,7 +2,7 @@
 
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
-import { addTeamPlayerSchema, createTeamSchema, teamNameSchema } from '@/lib/validations/team';
+import { addTeamPlayerSchema, createTeamSchema, teamFlagSchema, teamNameSchema } from '@/lib/validations/team';
 import { canAddToRoster, nextAvailableRole } from '@/lib/teams/roster';
 import type { TeamRole } from '@/types/database';
 import { assertTournamentAdmin } from './authGuards';
@@ -37,6 +37,41 @@ async function loadRoster(supabase: Supabase, teamId: string) {
   return (data ?? []) as { id: string; name: string; rating: number | null; team_role: TeamRole | null; seed: number | null }[];
 }
 
+async function persistTeamFlag(
+  supabase: Supabase,
+  tournamentId: string,
+  teamId: string,
+  flag: string | null
+) {
+  const { data: t, error: fetchErr } = await supabase
+    .from('tournaments')
+    .select('settings')
+    .eq('id', tournamentId)
+    .single();
+  if (fetchErr) throw new Error(fetchErr.message);
+
+  const settings = (t?.settings || {}) as Record<string, any>;
+  const teamFlags = { ...(settings.teamFlags || {}) } as Record<string, string>;
+  const cleaned = flag?.trim() || null;
+
+  if (cleaned) {
+    teamFlags[teamId] = cleaned;
+  } else {
+    delete teamFlags[teamId];
+  }
+
+  const { error: updateErr } = await supabase
+    .from('tournaments')
+    .update({
+      settings: {
+        ...settings,
+        teamFlags,
+      },
+    })
+    .eq('id', tournamentId);
+  if (updateErr) throw new Error(updateErr.message);
+}
+
 export async function createTeamAction(input: z.infer<typeof createTeamSchema>) {
   const validated = createTeamSchema.parse(input);
   const supabase = (await createClient()) as Supabase;
@@ -61,6 +96,11 @@ export async function createTeamAction(input: z.infer<typeof createTeamSchema>) 
     if (error.code === '23505') throw new Error('A team with that name already exists.');
     throw new Error(error.message);
   }
+
+  if (validated.flag) {
+    await persistTeamFlag(supabase, validated.tournamentId, data.id, validated.flag);
+  }
+
   return { success: true, team: data };
 }
 
@@ -103,7 +143,37 @@ export async function deleteTeamAction(teamId: string) {
 
   const { error } = await supabase.from('teams').delete().eq('id', teamId);
   if (error) throw new Error(error.message);
+  await persistTeamFlag(supabase, team.tournament_id, teamId, null).catch(() => {});
   return { success: true };
+}
+
+export async function setTeamFlagAction(teamId: string, flag: string | null) {
+  const parsedFlag = teamFlagSchema.parse(flag);
+  const supabase = (await createClient()) as Supabase;
+  const team = await loadTeam(supabase, teamId);
+  await assertTeamTournament(supabase, team.tournament_id);
+  await persistTeamFlag(supabase, team.tournament_id, teamId, parsedFlag ?? null);
+  return { success: true, flag: parsedFlag ?? null };
+}
+
+export async function setTeamFlagByCaptainAction(token: string, flag: string | null) {
+  try {
+    const parsedFlag = teamFlagSchema.parse(flag);
+    const supabase = (await createClient()) as Supabase;
+
+    const { data: resolved, error: resolveErr } = await supabase.rpc('resolve_captain_token', {
+      p_token: token,
+    });
+    const match = Array.isArray(resolved) ? resolved[0] : resolved;
+    if (resolveErr || !match) {
+      return { success: false, error: 'Invalid or expired captain link.' };
+    }
+
+    await persistTeamFlag(supabase, match.tournament_id, match.team_id, parsedFlag ?? null);
+    return { success: true, flag: parsedFlag ?? null };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Could not update team flag.' };
+  }
 }
 
 export async function addTeamPlayerAction(input: z.infer<typeof addTeamPlayerSchema>) {

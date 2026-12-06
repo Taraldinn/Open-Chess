@@ -6,10 +6,18 @@ export const teamNameSchema = z
   .min(2, 'Team name must be at least 2 characters')
   .max(60, 'Team name must be at most 60 characters');
 
+export const teamFlagSchema = z
+  .string()
+  .trim()
+  .max(16, 'Flag emoji must be 16 characters or fewer')
+  .optional()
+  .nullable();
+
 export const createTeamSchema = z.object({
   tournamentId: z.string().uuid(),
   name: teamNameSchema,
   seed: z.number().int().min(1).optional().nullable(),
+  flag: teamFlagSchema,
 });
 
 export const addTeamPlayerSchema = z.object({

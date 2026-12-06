@@ -20,6 +20,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { ShimmerButton } from '@/components/ui/shimmer-button';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { notify } from '@/lib/notify';
@@ -449,10 +450,18 @@ export function CreateTournamentWizard() {
             <ArrowRightIcon />
           </Button>
         ) : (
-          <Button onClick={handleSubmit} disabled={loading}>
-            {loading ? <Loader2Icon className="animate-spin" /> : <CheckIcon />}
+          <ShimmerButton
+            type="button"
+            onClick={handleSubmit}
+            disabled={loading}
+            background="var(--primary)"
+            shimmerColor="#ffffff"
+            borderRadius="10px"
+            className="h-9 gap-2 px-4 py-2 text-sm font-semibold shadow-sm disabled:pointer-events-none disabled:opacity-50"
+          >
+            {loading ? <Loader2Icon className="size-4 animate-spin" /> : <CheckIcon className="size-4" />}
             Create &amp; proceed to players
-          </Button>
+          </ShimmerButton>
         )}
       </div>
     </Card>

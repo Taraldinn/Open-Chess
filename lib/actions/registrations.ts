@@ -17,48 +17,56 @@ const submitRegistrationSchema = z.object({
 });
 
 export async function submitRegistrationAction(input: z.infer<typeof submitRegistrationSchema>) {
-  const validated = submitRegistrationSchema.parse(input);
-  const supabase = (await createClient()) as any;
-
-  // 1. Fetch tournament by slug
-  const { data: tournament, error: tErr } = await supabase
-    .from('tournaments')
-    .select('id, name, slug, status, settings')
-    .eq('slug', validated.tournamentSlug)
-    .single();
-
-  if (tErr || !tournament) {
-    throw new Error('Tournament not found');
-  }
-
-  const settings = (tournament.settings || {}) as any;
-
-  // 2. Validate registration open
-  if (settings.registrationOpen === false) {
-    throw new Error('Registration for this tournament is currently closed.');
-  }
-
-  // 3. Validate private registration token
-  const expectedToken = settings.registrationToken;
-  if (expectedToken && (!validated.token || validated.token !== expectedToken)) {
-    throw new Error('Invalid or missing private registration link. Please request the official invite link from the host.');
-  }
-
-  const registrationData = {
-    tournament_id: tournament.id,
-    name: validated.name.trim(),
-    rating: validated.rating ?? null,
-    club: validated.club?.trim() ?? null,
-    email: validated.email?.trim() || null,
-    phone: validated.phone?.trim() || null,
-    notes: validated.notes?.trim() || null,
-    status: 'pending' as const,
-  };
-
-  let createdId: string = '';
-
-  // 4. Insert into database table
   try {
+    const validated = submitRegistrationSchema.parse(input);
+    const supabase = (await createClient()) as any;
+
+    // 1. Fetch tournament by slug
+    const { data: tournament, error: tErr } = await supabase
+      .from('tournaments')
+      .select('id, name, slug, status, settings')
+      .eq('slug', validated.tournamentSlug)
+      .single();
+
+    if (tErr || !tournament) {
+      return { success: false, error: 'Tournament not found.' };
+    }
+
+    const settings = (tournament.settings || {}) as any;
+
+    // 2. Validate registration open
+    if (settings.registrationOpen === false) {
+      return { success: false, error: 'Registration for this tournament is currently closed.' };
+    }
+
+    // 3. Validate registration token if provided or explicitly required
+    const expectedToken = settings.registrationToken;
+    const requireToken = settings.requireRegistrationToken === true;
+    if (
+      (requireToken && (!validated.token || validated.token !== expectedToken)) ||
+      (validated.token && expectedToken && validated.token !== expectedToken)
+    ) {
+      return {
+        success: false,
+        error: 'Invalid registration link. Please request the official invite link from the host.',
+      };
+    }
+
+    const registrationData = {
+      tournament_id: tournament.id,
+      name: validated.name.trim(),
+      rating: validated.rating ?? null,
+      club: validated.club?.trim() ?? null,
+      email: validated.email?.trim() || null,
+      phone: validated.phone?.trim() || null,
+      notes: validated.notes?.trim() || null,
+      status: 'pending' as const,
+    };
+
+    let createdId = '';
+    let persisted = false;
+
+    // 4. Insert into database table
     const { data: inserted, error: insErr } = await supabase
       .from('tournament_registrations')
       .insert(registrationData)
@@ -67,44 +75,61 @@ export async function submitRegistrationAction(input: z.infer<typeof submitRegis
 
     if (!insErr && inserted) {
       createdId = inserted.id;
+      persisted = true;
+    } else if (insErr) {
+      console.warn('tournament_registrations table insert notice:', insErr.message);
     }
-  } catch (err: any) {
-    console.warn('tournament_registrations table insert notice:', err.message);
-  }
 
-  // 5. Also sync to tournament.settings.pendingRegistrations for resilience
-  try {
-    const fallbackId = createdId || `reg_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-    const pendingList = (settings.pendingRegistrations || []).filter(
-      (r: any) => r.id !== fallbackId
-    );
-    const newEntry = {
-      ...registrationData,
-      id: fallbackId,
-      created_at: new Date().toISOString(),
+    // 5. Also sync to tournament.settings.pendingRegistrations for resilience
+    try {
+      const fallbackId =
+        createdId || `reg_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+      const pendingList = (settings.pendingRegistrations || []).filter(
+        (r: any) => r.id !== fallbackId
+      );
+      const newEntry = {
+        ...registrationData,
+        id: fallbackId,
+        created_at: new Date().toISOString(),
+      };
+      pendingList.push(newEntry);
+
+      const { error: settingsErr } = await supabase
+        .from('tournaments')
+        .update({
+          settings: {
+            ...settings,
+            pendingRegistrations: pendingList,
+          },
+        })
+        .eq('id', tournament.id);
+
+      if (!settingsErr) {
+        persisted = true;
+        if (!createdId) createdId = fallbackId;
+      }
+    } catch (err: any) {
+      console.warn('Could not update pendingRegistrations in settings:', err.message);
+    }
+
+    if (!persisted) {
+      return {
+        success: false,
+        error: insErr?.message || 'Could not save registration. Please try again or contact the organizer.',
+      };
+    }
+
+    return {
+      success: true,
+      registrationId: createdId,
+      message: 'Your registration has been submitted and is pending host approval.',
     };
-    pendingList.push(newEntry);
-
-    await supabase
-      .from('tournaments')
-      .update({
-        settings: {
-          ...settings,
-          pendingRegistrations: pendingList,
-        },
-      })
-      .eq('id', tournament.id);
-
-    if (!createdId) createdId = fallbackId;
   } catch (err: any) {
-    console.warn('Could not update pendingRegistrations in settings:', err.message);
+    return {
+      success: false,
+      error: err?.message || 'Could not submit registration. Please check your details and try again.',
+    };
   }
-
-  return {
-    success: true,
-    registrationId: createdId,
-    message: 'Your registration has been submitted and is pending host approval.',
-  };
 }
 
 export async function getTournamentRegistrationsAction(tournamentId: string) {

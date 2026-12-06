@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import { CrownIcon } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
+import { CaptainFlagBar } from '@/components/teams/CaptainFlagBar';
 import { createClient } from '@/lib/supabase/server';
 import { summarizeRoster } from '@/lib/teams/roster';
 
@@ -19,13 +20,15 @@ export default async function CaptainPage({ params }: Props) {
 
   const { data: tournament } = await supabase
     .from('tournaments')
-    .select('id, name, slug')
+    .select('id, name, slug, settings')
     .eq('id', match.tournament_id)
     .single();
   if (!tournament || tournament.slug !== slug) notFound();
 
   const { data: team } = await supabase.from('teams').select('*').eq('id', match.team_id).single();
   if (!team) notFound();
+
+  const teamFlag = (tournament.settings as any)?.teamFlags?.[team.id] ?? null;
 
   const { data: players } = await supabase
     .from('players')
@@ -39,7 +42,13 @@ export default async function CaptainPage({ params }: Props) {
   return (
     <div className="mx-auto w-full max-w-2xl px-4 py-8">
       <p className="text-sm text-muted-foreground">{tournament.name}</p>
-      <h1 className="mb-1 text-2xl font-bold tracking-tight">{team.name}</h1>
+      <div className="mb-1 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold tracking-tight">
+          {teamFlag ? `${teamFlag} ` : ''}
+          {team.name}
+        </h1>
+        <CaptainFlagBar token={token} initialFlag={teamFlag} />
+      </div>
       <p className="mb-6 text-sm text-muted-foreground">
         Captain view. Lineup submission opens when the organizer starts a round.
       </p>

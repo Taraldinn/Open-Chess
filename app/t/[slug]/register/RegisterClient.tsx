@@ -31,7 +31,8 @@ export function RegisterClient({ tournament, token }: Props) {
   const settings = tournament.settings || {};
   const isRegistrationOpen = settings.registrationOpen !== false;
   const expectedToken = settings.registrationToken;
-  const isTokenValid = !expectedToken || token === expectedToken;
+  const requireToken = settings.requireRegistrationToken === true;
+  const isTokenValid = token ? token === expectedToken : !requireToken;
 
   const [name, setName] = useState('');
   const [rating, setRating] = useState<number | ''>('');
@@ -64,12 +65,18 @@ export function RegisterClient({ tournament, token }: Props) {
         checkInNow,
       });
 
-      if (res.success) {
+      if (res?.success) {
         setSubmitted(true);
         notify({
           title: 'Registration Submitted',
           message: 'Your registration was received and is pending organizer approval.',
           color: 'green',
+        });
+      } else {
+        notify({
+          title: 'Registration Failed',
+          message: (res as any)?.error || 'Could not submit registration. Please try again.',
+          color: 'red',
         });
       }
     } catch (err: any) {
@@ -229,10 +236,16 @@ export function RegisterClient({ tournament, token }: Props) {
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label htmlFor="player-club">Club / School / Team</Label>
+                    <Label htmlFor="player-club">
+                      {tournament.format === 'team_swiss' ? 'Team / Department' : 'Club / School / Team'}
+                    </Label>
                     <Input
                       id="player-club"
-                      placeholder="e.g. Chess Club"
+                      placeholder={
+                        tournament.format === 'team_swiss'
+                          ? 'e.g. CSE Department'
+                          : 'e.g. Chess Club'
+                      }
                       value={club}
                       onChange={(e) => setClub(e.target.value)}
                     />

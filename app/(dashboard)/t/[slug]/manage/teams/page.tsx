@@ -31,10 +31,12 @@ export default async function ManageTeamsPage({ params }: Props) {
 
   const inviteByTeam = new Map<string, string>((invites ?? []).map((i: any) => [i.team_id, i.token]));
   const players = (tournament.players || []) as any[];
+  const teamFlags = (tournament.settings?.teamFlags || {}) as Record<string, string>;
 
   const initialTeams: TeamItem[] = (teams ?? []).map((t: any) => ({
     id: t.id,
     name: t.name,
+    flag: teamFlags[t.id] ?? null,
     seed: t.seed,
     status: t.status,
     captainPlayerId: t.captain_player_id,
