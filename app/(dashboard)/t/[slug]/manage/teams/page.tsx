@@ -3,6 +3,7 @@ import { getTournamentBySlugAction } from '@/lib/actions/tournaments';
 import { verifyUserIsTournamentAdmin } from '@/lib/actions/authGuards';
 import { createClient } from '@/lib/supabase/server';
 import { TournamentManageHeader } from '@/components/tournament/TournamentManageHeader';
+import { TeamRegistrationRequestsCard } from '@/components/teams/TeamRegistrationRequestsCard';
 import { TeamManagementClient, type TeamItem } from './TeamManagementClient';
 
 interface Props {
@@ -57,11 +58,19 @@ export default async function ManageTeamsPage({ params }: Props) {
         totalRounds={tournament.total_rounds}
       />
 
-      <TeamManagementClient
-        tournamentId={tournament.id}
-        tournamentSlug={tournament.slug}
-        initialTeams={initialTeams}
-      />
+      <div className="flex flex-col gap-6">
+        <TeamRegistrationRequestsCard
+          tournamentId={tournament.id}
+          tournamentSlug={tournament.slug}
+          settings={tournament.settings}
+        />
+
+        <TeamManagementClient
+          tournamentId={tournament.id}
+          tournamentSlug={tournament.slug}
+          initialTeams={initialTeams}
+        />
+      </div>
     </div>
   );
 }

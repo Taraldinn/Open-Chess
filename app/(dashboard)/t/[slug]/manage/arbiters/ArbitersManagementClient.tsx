@@ -14,7 +14,7 @@ import {
   UsersIcon,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -73,6 +73,8 @@ export function ArbitersManagementClient({
   const [isAdding, setIsAdding] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
   const [addSuccess, setAddSuccess] = useState<string | null>(null);
+  const [lastInviteUrl, setLastInviteUrl] = useState<string | null>(null);
+  const [lastEmailSent, setLastEmailSent] = useState<boolean>(true);
 
   // Copy states
   const [copiedLink, setCopiedLink] = useState(false);
@@ -118,6 +120,7 @@ export function ArbitersManagementClient({
     setIsAdding(true);
     setAddError(null);
     setAddSuccess(null);
+    setLastInviteUrl(null);
 
     try {
       const res = await addCoArbiterByEmailAction({
@@ -128,8 +131,15 @@ export function ArbitersManagementClient({
 
       setCoArbiters((prev) => [res.coArbiter, ...prev]);
       setEmailInput('');
-      setAddSuccess(`Co-arbiter invitation created for ${res.coArbiter.email}!`);
-      setTimeout(() => setAddSuccess(null), 5000);
+      setLastInviteUrl(res.inviteUrl || getInviteUrl(res.inviteToken));
+      setLastEmailSent(Boolean(res.emailSent));
+      if (res.emailSent) {
+        setAddSuccess(`Invitation email sent to ${res.coArbiter.email}!`);
+      } else {
+        setAddSuccess(
+          `Invitation created for ${res.coArbiter.email}, but email could not be delivered (${res.emailError || 'mail service unavailable'}). Share the direct invite link below.`
+        );
+      }
     } catch (err: any) {
       setAddError(err.message || 'Failed to add co-arbiter');
     } finally {
@@ -246,8 +256,36 @@ export function ArbitersManagementClient({
               )}
 
               {addSuccess && (
-                <div className="rounded-md bg-emerald-500/10 p-3 text-sm text-emerald-600 dark:text-emerald-400">
-                  {addSuccess}
+                <div
+                  className={
+                    lastEmailSent
+                      ? 'space-y-2 rounded-md bg-emerald-500/10 p-3 text-sm text-emerald-700 dark:text-emerald-300'
+                      : 'space-y-2 rounded-md bg-amber-500/10 p-3 text-sm text-amber-800 dark:text-amber-300'
+                  }
+                >
+                  <p>{addSuccess}</p>
+                  {lastInviteUrl && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="outline"
+                        onClick={() => navigator.clipboard.writeText(lastInviteUrl)}
+                      >
+                        <CopyIcon className="size-3" />
+                        Copy invite link
+                      </Button>
+                      {!lastEmailSent && (
+                        <a
+                          href={`mailto:?subject=${encodeURIComponent(`Arbiter invitation: ${tournament.name}`)}&body=${encodeURIComponent(`Accept your co-arbiter invitation here: ${lastInviteUrl}`)}`}
+                          className={buttonVariants({ variant: 'outline', size: 'xs' })}
+                        >
+                          <MailIcon className="size-3" />
+                          Send via email app
+                        </a>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
 

@@ -399,3 +399,391 @@ export async function updateRegistrationSettingsAction(
 
   return { success: true, settings: updatedSettings };
 }
+
+const teamRegistrationPlayerSchema = z.object({
+  name: z.string().trim().min(1, 'Player name is required').max(80),
+  rating: z.number().int().min(0).max(3500).optional().nullable(),
+  role: z.enum(['regular', 'substitute']),
+});
+
+const submitTeamRegistrationSchema = z.object({
+  tournamentSlug: z.string().min(1),
+  token: z.string().optional().nullable(),
+  teamName: z.string().trim().min(2, 'Team name must be at least 2 characters').max(60),
+  flag: z.string().trim().max(16).optional().nullable(),
+  captainEmail: z.string().email().optional().nullable().or(z.literal('')),
+  captainPhone: z.string().max(30).optional().nullable().or(z.literal('')),
+  notes: z.string().max(300).optional().nullable().or(z.literal('')),
+  players: z.array(teamRegistrationPlayerSchema).min(4).max(6),
+});
+
+export interface PendingTeamRegistration {
+  id: string;
+  tournament_id: string;
+  team_name: string;
+  flag: string | null;
+  captain_email: string | null;
+  captain_phone: string | null;
+  notes: string | null;
+  players: { name: string; rating: number | null; role: 'regular' | 'substitute' }[];
+  status: 'pending' | 'approved' | 'rejected';
+  created_at: string;
+}
+
+export async function submitTeamRegistrationAction(
+  input: z.infer<typeof submitTeamRegistrationSchema>
+) {
+  try {
+    const validated = submitTeamRegistrationSchema.parse(input);
+    const regularCount = validated.players.filter((p) => p.role === 'regular').length;
+    const subCount = validated.players.filter((p) => p.role === 'substitute').length;
+    if (regularCount !== 4 || subCount > 2) {
+      return {
+        success: false,
+        error: 'A team registration requires 4 regular players and at most 2 substitutes.',
+      };
+    }
+
+    const supabase = (await createClient()) as any;
+    const { data: tournament, error: tErr } = await supabase
+      .from('tournaments')
+      .select('id, format, settings')
+      .eq('slug', validated.tournamentSlug)
+      .single();
+
+    if (tErr || !tournament) {
+      return { success: false, error: 'Tournament not found.' };
+    }
+
+    if (tournament.format !== 'team_swiss') {
+      return { success: false, error: 'Team registration is only available for team tournaments.' };
+    }
+
+    const settings = (tournament.settings || {}) as any;
+    if (settings.registrationOpen === false) {
+      return { success: false, error: 'Registration for this tournament is currently closed.' };
+    }
+
+    const expectedToken = settings.registrationToken;
+    const requireToken = settings.requireRegistrationToken === true;
+    if (
+      (requireToken && (!validated.token || validated.token !== expectedToken)) ||
+      (validated.token && expectedToken && validated.token !== expectedToken)
+    ) {
+      return {
+        success: false,
+        error: 'Invalid registration link. Please request the official invite link from the host.',
+      };
+    }
+
+    const normalizedName = validated.teamName.trim().replace(/\s+/g, ' ').toLowerCase();
+    const { data: existingTeams } = await supabase
+      .from('teams')
+      .select('name')
+      .eq('tournament_id', tournament.id);
+
+    const hasExistingTeam = (existingTeams || []).some(
+      (t: any) => String(t.name).trim().replace(/\s+/g, ' ').toLowerCase() === normalizedName
+    );
+    if (hasExistingTeam) {
+      return { success: false, error: 'A team with that name is already registered.' };
+    }
+
+    const existingPending = (settings.pendingTeamRegistrations || []) as PendingTeamRegistration[];
+    const hasPendingSameName = existingPending.some(
+      (r) =>
+        r.status === 'pending' &&
+        r.team_name.trim().replace(/\s+/g, ' ').toLowerCase() === normalizedName
+    );
+    if (hasPendingSameName) {
+      return { success: false, error: 'A pending registration for that team name already exists.' };
+    }
+
+    const entry: PendingTeamRegistration = {
+      id: `treg_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      tournament_id: tournament.id,
+      team_name: validated.teamName.trim(),
+      flag: validated.flag?.trim() || null,
+      captain_email: validated.captainEmail?.trim() || null,
+      captain_phone: validated.captainPhone?.trim() || null,
+      notes: validated.notes?.trim() || null,
+      players: validated.players.map((p) => ({
+        name: p.name.trim(),
+        rating: p.rating ?? null,
+        role: p.role,
+      })),
+      status: 'pending',
+      created_at: new Date().toISOString(),
+    };
+
+    let createdId = '';
+    let persisted = false;
+
+    // 1. Primary: insert into tournament_registrations (public INSERT RLS allowed)
+    const encodedNotes = JSON.stringify({
+      type: 'team_registration',
+      flag: entry.flag,
+      notes: entry.notes,
+      players: entry.players,
+    });
+
+    const { data: inserted, error: insErr } = await supabase
+      .from('tournament_registrations')
+      .insert({
+        tournament_id: tournament.id,
+        name: entry.team_name,
+        club: entry.flag,
+        email: entry.captain_email,
+        phone: entry.captain_phone,
+        notes: encodedNotes,
+        status: 'pending',
+      })
+      .select('id')
+      .single();
+
+    if (!insErr && inserted?.id) {
+      createdId = inserted.id;
+      persisted = true;
+    } else if (insErr) {
+      console.warn('tournament_registrations team insert notice:', insErr.message);
+    }
+
+    // 2. Secondary: sync into tournament.settings.pendingTeamRegistrations if permitted
+    try {
+      const { error: updateErr } = await supabase
+        .from('tournaments')
+        .update({
+          settings: {
+            ...settings,
+            pendingTeamRegistrations: [{ ...entry, id: createdId || entry.id }, ...existingPending],
+          },
+        })
+        .eq('id', tournament.id);
+
+      if (!updateErr) {
+        persisted = true;
+        if (!createdId) createdId = entry.id;
+      }
+    } catch {
+      // Ignore if anon user cannot update tournaments directly
+    }
+
+    if (!persisted) {
+      return {
+        success: false,
+        error: insErr?.message || 'Could not save team registration. Please try again.',
+      };
+    }
+
+    return {
+      success: true,
+      registrationId: createdId,
+      message: 'Your team registration has been submitted and is pending host approval.',
+    };
+  } catch (err: any) {
+    return {
+      success: false,
+      error: err?.message || 'Could not submit team registration. Check your roster details.',
+    };
+  }
+}
+
+function parseTeamRowFromRegistration(row: any): PendingTeamRegistration | null {
+  if (!row?.notes || typeof row.notes !== 'string') return null;
+  try {
+    const parsed = JSON.parse(row.notes);
+    if (parsed?.type !== 'team_registration' || !Array.isArray(parsed.players)) return null;
+    return {
+      id: row.id,
+      tournament_id: row.tournament_id,
+      team_name: row.name,
+      flag: parsed.flag ?? row.club ?? null,
+      captain_email: row.email ?? null,
+      captain_phone: row.phone ?? null,
+      notes: parsed.notes ?? null,
+      players: parsed.players,
+      status: row.status || 'pending',
+      created_at: row.created_at || new Date().toISOString(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function getTeamRegistrationsAction(tournamentId: string) {
+  await assertTournamentAdmin(tournamentId);
+  const supabase = (await createClient()) as any;
+
+  const map = new Map<string, PendingTeamRegistration>();
+
+  const { data: rows } = await supabase
+    .from('tournament_registrations')
+    .select('*')
+    .eq('tournament_id', tournamentId)
+    .order('created_at', { ascending: false });
+
+  for (const row of rows || []) {
+    const parsed = parseTeamRowFromRegistration(row);
+    if (parsed) map.set(parsed.id, parsed);
+  }
+
+  const { data: t } = await supabase
+    .from('tournaments')
+    .select('settings')
+    .eq('id', tournamentId)
+    .single();
+
+  for (const item of ((t?.settings as any)?.pendingTeamRegistrations || []) as PendingTeamRegistration[]) {
+    if (!map.has(item.id)) map.set(item.id, item);
+  }
+
+  return Array.from(map.values());
+}
+
+export async function acceptTeamRegistrationAction(tournamentId: string, registrationId: string) {
+  try {
+    await assertTournamentAdmin(tournamentId);
+    const supabase = (await createClient()) as any;
+
+    const { data: t, error: tErr } = await supabase
+      .from('tournaments')
+      .select('settings')
+      .eq('id', tournamentId)
+      .single();
+    if (tErr || !t) {
+      return { success: false, error: 'Tournament not found.' };
+    }
+
+    const settings = (t.settings || {}) as any;
+    const list = (settings.pendingTeamRegistrations || []) as PendingTeamRegistration[];
+    let reg = list.find((r) => r.id === registrationId) || null;
+
+    if (!reg) {
+      const { data: row } = await supabase
+        .from('tournament_registrations')
+        .select('*')
+        .eq('id', registrationId)
+        .eq('tournament_id', tournamentId)
+        .single();
+      reg = parseTeamRowFromRegistration(row);
+    }
+
+    if (!reg) {
+      return { success: false, error: 'Team registration not found.' };
+    }
+
+    const { count: teamCount } = await supabase
+      .from('teams')
+      .select('*', { count: 'exact', head: true })
+      .eq('tournament_id', tournamentId);
+
+    const { data: createdTeam, error: teamErr } = await supabase
+      .from('teams')
+      .insert({
+        tournament_id: tournamentId,
+        name: reg.team_name,
+        seed: (teamCount ?? 0) + 1,
+      })
+      .select()
+      .single();
+
+    if (teamErr || !createdTeam) {
+      return {
+        success: false,
+        error:
+          teamErr?.code === '23505'
+            ? 'A team with that name already exists.'
+            : teamErr?.message || 'Could not create team.',
+      };
+    }
+
+    const { count: playerCount } = await supabase
+      .from('players')
+      .select('*', { count: 'exact', head: true })
+      .eq('tournament_id', tournamentId);
+
+    const baseSeed = (playerCount ?? 0) + 1;
+    const playerRows = reg.players.map((p, idx) => ({
+      tournament_id: tournamentId,
+      team_id: createdTeam.id,
+      team_role: p.role,
+      name: p.name,
+      rating: p.rating ?? null,
+      seed: baseSeed + idx,
+      status: 'active',
+    }));
+
+    const { error: playersErr } = await supabase.from('players').insert(playerRows);
+    if (playersErr) {
+      return { success: false, error: playersErr.message };
+    }
+
+    const updatedFlags = { ...(settings.teamFlags || {}) } as Record<string, string>;
+    if (reg.flag) {
+      updatedFlags[createdTeam.id] = reg.flag;
+    }
+
+    const updatedList = list.map((r) =>
+      r.id === registrationId ? { ...r, status: 'approved' as const } : r
+    );
+
+    await supabase
+      .from('tournament_registrations')
+      .update({ status: 'approved' })
+      .eq('id', registrationId)
+      .eq('tournament_id', tournamentId);
+
+    await supabase
+      .from('tournaments')
+      .update({
+        settings: {
+          ...settings,
+          teamFlags: updatedFlags,
+          pendingTeamRegistrations: updatedList,
+        },
+      })
+      .eq('id', tournamentId);
+
+    return { success: true, teamId: createdTeam.id };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Could not accept team registration.' };
+  }
+}
+
+export async function rejectTeamRegistrationAction(tournamentId: string, registrationId: string) {
+  try {
+    await assertTournamentAdmin(tournamentId);
+    const supabase = (await createClient()) as any;
+    const { data: t } = await supabase
+      .from('tournaments')
+      .select('settings')
+      .eq('id', tournamentId)
+      .single();
+
+    const settings = (t?.settings || {}) as any;
+    const list = (settings.pendingTeamRegistrations || []) as PendingTeamRegistration[];
+    const updatedList = list.map((r) =>
+      r.id === registrationId ? { ...r, status: 'rejected' as const } : r
+    );
+
+    await supabase
+      .from('tournament_registrations')
+      .update({ status: 'rejected' })
+      .eq('id', registrationId)
+      .eq('tournament_id', tournamentId);
+
+    await supabase
+      .from('tournaments')
+      .update({
+        settings: {
+          ...settings,
+          pendingTeamRegistrations: updatedList,
+        },
+      })
+      .eq('id', tournamentId);
+
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Could not reject team registration.' };
+  }
+}

@@ -21,6 +21,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { notify } from '@/lib/notify';
 import { submitRegistrationAction } from '@/lib/actions/registrations';
+import { TeamRegistrationForm } from '@/components/teams/TeamRegistrationForm';
 
 interface Props {
   tournament: any;
@@ -34,6 +35,7 @@ export function RegisterClient({ tournament, token }: Props) {
   const requireToken = settings.requireRegistrationToken === true;
   const isTokenValid = token ? token === expectedToken : !requireToken;
 
+  const isTeamTournament = tournament.format === 'team_swiss';
   const [name, setName] = useState('');
   const [rating, setRating] = useState<number | ''>('');
   const [club, setClub] = useState('');
@@ -99,9 +101,13 @@ export function RegisterClient({ tournament, token }: Props) {
             <TrophyIcon className="size-4 text-primary" />
             {tournament.name}
           </Link>
-          <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">Player Registration</h1>
+          <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">
+            {isTeamTournament ? 'Team Registration' : 'Player Registration'}
+          </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Register to participate in this official chess tournament.
+            {isTeamTournament
+              ? 'Register your team, flag, and board roster for this tournament.'
+              : 'Register to participate in this official chess tournament.'}
           </p>
         </div>
 
@@ -138,6 +144,8 @@ export function RegisterClient({ tournament, token }: Props) {
               </Link>
             </CardFooter>
           </Card>
+        ) : isTeamTournament ? (
+          <TeamRegistrationForm tournament={tournament} token={token} />
         ) : submitted ? (
           <Card className="border-emerald-500/30 bg-emerald-500/5 p-6 text-center shadow-lg">
             <div className="mx-auto flex size-16 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400">

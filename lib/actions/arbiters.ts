@@ -1,7 +1,10 @@
 'use server';
 
 import { z } from 'zod';
+import { createClient as createSupabaseJsClient } from '@supabase/supabase-js';
+import { headers } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
+import { getCanonicalSiteUrl } from '@/lib/utils/url';
 import { assertTournamentAdmin } from './authGuards';
 import type { CoArbiterInfo } from '@/types/database';
 
@@ -143,6 +146,93 @@ export async function getTournamentArbitersAction(slug: string) {
   };
 }
 
+async function resolveOriginFromRequest(): Promise<string> {
+  try {
+    const h = await headers();
+    const host = h.get('x-forwarded-host') || h.get('host');
+    if (host) {
+      const proto = h.get('x-forwarded-proto') || (host.includes('localhost') ? 'http' : 'https');
+      return `${proto}://${host}`;
+    }
+  } catch {
+    // Fallback outside request context
+  }
+  return getCanonicalSiteUrl();
+}
+
+async function sendArbiterInvitationEmail(params: {
+  toEmail: string;
+  tournamentName: string;
+  role: string;
+  inviteUrl: string;
+}): Promise<{ sent: boolean; provider?: string; error?: string }> {
+  const { toEmail, tournamentName, role, inviteUrl } = params;
+  const roleLabel = role === 'deputy_arbiter' ? 'Deputy Arbiter' : 'Co-Arbiter';
+
+  // 1. Prefer Resend if configured
+  const resendKey = process.env.RESEND_API_KEY;
+  if (resendKey) {
+    try {
+      const fromAddress = process.env.EMAIL_FROM || 'OpenVChess <onboarding@resend.dev>';
+      const res = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${resendKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: fromAddress,
+          to: [toEmail],
+          subject: `Arbiter invitation: ${tournamentName}`,
+          html: `<p>You have been invited as <strong>${roleLabel}</strong> for <strong>${tournamentName}</strong> on OpenVChess.</p><p><a href="${inviteUrl}">Accept Arbiter Invitation</a></p><p>Or copy this link: ${inviteUrl}</p>`,
+        }),
+      });
+      if (res.ok) {
+        return { sent: true, provider: 'resend' };
+      }
+      const errBody = await res.text();
+      console.warn('Resend email failed:', errBody);
+    } catch (err: any) {
+      console.warn('Resend request failed:', err?.message);
+    }
+  }
+
+  // 2. Fallback to Supabase Auth magic-link / invite email (implicit flow, no PKCE cookie needed)
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const supabaseKey =
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+
+  if (supabaseUrl && supabaseKey && !supabaseUrl.includes('placeholder-project')) {
+    try {
+      const authClient = createSupabaseJsClient(supabaseUrl, supabaseKey, {
+        auth: {
+          flowType: 'implicit',
+          persistSession: false,
+          autoRefreshToken: false,
+        },
+      });
+      const { error } = await authClient.auth.signInWithOtp({
+        email: toEmail,
+        options: {
+          emailRedirectTo: inviteUrl,
+          shouldCreateUser: true,
+        },
+      });
+      if (!error) {
+        return { sent: true, provider: 'supabase_otp' };
+      }
+      return { sent: false, error: error.message };
+    } catch (err: any) {
+      return { sent: false, error: err?.message || 'Email delivery failed' };
+    }
+  }
+
+  return {
+    sent: false,
+    error: 'No email provider configured (set RESEND_API_KEY or enable Supabase Auth email).',
+  };
+}
+
 export async function addCoArbiterByEmailAction(input: z.infer<typeof addByEmailSchema>) {
   const validated = addByEmailSchema.parse(input);
   const normalizedEmail = validated.email.trim().toLowerCase();
@@ -253,10 +343,22 @@ export async function addCoArbiterByEmailAction(input: z.infer<typeof addByEmail
     .update({ settings: updatedSettings })
     .eq('id', tournament.id);
 
+  const origin = await resolveOriginFromRequest();
+  const inviteUrl = `${origin}/t/${tournament.slug}/arbiter-invite?token=${inviteToken}`;
+  const emailResult = await sendArbiterInvitationEmail({
+    toEmail: normalizedEmail,
+    tournamentName: tournament.name,
+    role: validated.role,
+    inviteUrl,
+  });
+
   return {
     success: true,
     coArbiter: newCoArbiter,
     inviteToken,
+    inviteUrl,
+    emailSent: emailResult.sent,
+    emailError: emailResult.error,
   };
 }
 
