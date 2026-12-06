@@ -14,9 +14,9 @@ interface MagicLinkProps {
 }
 
 const SIZE_CLASSES: Record<'sm' | 'default' | 'lg', string> = {
-  sm: 'h-8 gap-1.5 px-3.5 py-1.5 text-xs font-semibold',
-  default: 'h-9 gap-1.5 px-4 py-2 text-sm font-semibold',
-  lg: 'h-10 gap-2 px-5 py-2 text-sm font-semibold',
+  sm: 'h-10 gap-1.5 px-3.5 py-1.5 text-xs font-semibold sm:h-8',
+  default: 'h-10 gap-1.5 px-4 py-2 text-sm font-semibold sm:h-9',
+  lg: 'h-11 gap-2 px-5 py-2 text-sm font-semibold sm:h-10',
 };
 
 export function MagicShimmerLink({
@@ -58,10 +58,10 @@ export function MagicHoverLink({
       onClick={() => router.push(href)}
       aria-label={ariaLabel}
       className={cn(
-        'rounded-[10px] border-border font-semibold',
-        size === 'sm' && 'h-8 px-3.5 py-1 text-xs',
-        size === 'default' && 'h-9 px-4 py-1.5 text-sm',
-        size === 'lg' && 'h-10 px-5 py-2 text-sm',
+        'touch-manipulation rounded-[10px] border-border font-semibold',
+        size === 'sm' && 'h-10 px-3.5 py-1 text-xs sm:h-8',
+        size === 'default' && 'h-10 px-4 py-1.5 text-sm sm:h-9',
+        size === 'lg' && 'h-11 px-5 py-2 text-sm sm:h-10',
         className
       )}
     >

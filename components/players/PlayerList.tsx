@@ -420,7 +420,104 @@ export function PlayerList({
           No players match the current check-in filter ({filterCheckIn.replace('_', ' ')}).
         </div>
       ) : (
-        <Table>
+        <>
+          {/* Mobile tap-friendly player list */}
+          <div className="divide-y rounded-lg border md:hidden">
+            {displayedPlayers.map((p, index) => (
+              <div key={p.id} className="flex flex-col gap-2.5 p-3.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold tabular-nums text-muted-foreground">
+                        #{p.seed || index + 1}
+                      </span>
+                      <span className="truncate font-semibold">{p.name}</span>
+                    </div>
+                    <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+                      {p.rating ? `${p.rating} · ` : ''}
+                      {p.club || 'No club'}
+                    </p>
+                  </div>
+                  {p.status === 'active' ? (
+                    <Badge variant="secondary">Active</Badge>
+                  ) : (
+                    <Badge variant="destructive">Withdrawn</Badge>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={p.checked_in ? 'secondary' : 'outline'}
+                    onClick={() => handleToggleCheckIn(p)}
+                    className={
+                      p.checked_in
+                        ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                        : ''
+                    }
+                  >
+                    {p.checked_in ? <CheckCircle2Icon /> : <CircleIcon />}
+                    {p.checked_in ? 'Checked In' : 'Check In'}
+                  </Button>
+
+                  <div className="flex items-center gap-1">
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Move up"
+                      disabled={index === 0}
+                      onClick={() => movePlayer(index, 'up')}
+                    >
+                      <ArrowUpIcon />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Move down"
+                      disabled={index === displayedPlayers.length - 1}
+                      onClick={() => movePlayer(index, 'down')}
+                    >
+                      <ArrowDownIcon />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Edit player"
+                      onClick={() => setEditPlayer(p)}
+                    >
+                      <PencilIcon className="size-3.5" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={p.status === 'active' ? 'Withdraw player' : 'Reactivate player'}
+                      onClick={() => handleToggleWithdrawal(p)}
+                    >
+                      {p.status === 'active' ? (
+                        <UserMinusIcon className="size-3.5" />
+                      ) : (
+                        <UserCheckIcon className="size-3.5" />
+                      )}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Delete player"
+                      onClick={() => handleDeletePlayer(p)}
+                      className="text-destructive"
+                    >
+                      <Trash2Icon className="size-3.5" />
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Desktop table */}
+          <div className="hidden md:block">
+            <Table>
           <TableHeader>
             <TableRow>
               <TableHead className="w-16">Seed</TableHead>
@@ -554,6 +651,8 @@ export function PlayerList({
             ))}
           </TableBody>
         </Table>
+          </div>
+        </>
       )}
 
       {/* Edit Player Modal */}

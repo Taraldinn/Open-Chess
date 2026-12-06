@@ -41,12 +41,12 @@ export function ResultButtons({ currentResult, isBye, disabled, onSetResult }: R
   };
 
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex flex-wrap items-center gap-1.5">
       <Button
         variant={isWhiteWin ? 'default' : 'outline'}
         disabled={disabled}
         onClick={() => handleClick('white_win')}
-        className="font-semibold"
+        className="h-10 min-w-14 font-semibold tabular-nums sm:h-8 sm:min-w-0"
         title={isWhiteWin ? 'Click to undo (reset to unplayed)' : '1 - 0 (White win)'}
       >
         1 - 0
@@ -55,7 +55,7 @@ export function ResultButtons({ currentResult, isBye, disabled, onSetResult }: R
         variant={isDraw ? 'default' : 'outline'}
         disabled={disabled}
         onClick={() => handleClick('draw')}
-        className="font-semibold"
+        className="h-10 min-w-14 font-semibold tabular-nums sm:h-8 sm:min-w-0"
         title={isDraw ? 'Click to undo (reset to unplayed)' : '½ - ½ (Draw)'}
       >
         ½ - ½
@@ -64,7 +64,7 @@ export function ResultButtons({ currentResult, isBye, disabled, onSetResult }: R
         variant={isBlackWin ? 'default' : 'outline'}
         disabled={disabled}
         onClick={() => handleClick('black_win')}
-        className="font-semibold"
+        className="h-10 min-w-14 font-semibold tabular-nums sm:h-8 sm:min-w-0"
         title={isBlackWin ? 'Click to undo (reset to unplayed)' : '0 - 1 (Black win)'}
       >
         0 - 1

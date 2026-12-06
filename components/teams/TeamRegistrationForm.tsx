@@ -248,9 +248,12 @@ export function TeamRegistrationForm({ tournament, token }: Props) {
               </Label>
               <span className="text-xs text-muted-foreground">Board order</span>
             </div>
-            <div className="grid gap-2">
+            <div className="grid gap-2.5">
               {regulars.map((row, idx) => (
-                <div key={idx} className="grid grid-cols-[64px_1fr_100px] items-center gap-2">
+                <div
+                  key={idx}
+                  className="grid grid-cols-1 gap-2 rounded-lg border bg-muted/20 p-2.5 sm:grid-cols-[64px_1fr_100px] sm:items-center sm:border-0 sm:bg-transparent sm:p-0"
+                >
                   <span className="text-xs font-semibold tabular-nums text-muted-foreground">
                     Board {idx + 1}
                   </span>
@@ -278,9 +281,12 @@ export function TeamRegistrationForm({ tournament, token }: Props) {
           {/* Optional Substitutes */}
           <div className="space-y-2.5">
             <Label>Substitutes (Optional, up to 2)</Label>
-            <div className="grid gap-2">
+            <div className="grid gap-2.5">
               {subs.map((row, idx) => (
-                <div key={idx} className="grid grid-cols-[64px_1fr_100px] items-center gap-2">
+                <div
+                  key={idx}
+                  className="grid grid-cols-1 gap-2 rounded-lg border bg-muted/20 p-2.5 sm:grid-cols-[64px_1fr_100px] sm:items-center sm:border-0 sm:bg-transparent sm:p-0"
+                >
                   <span className="text-xs font-medium tabular-nums text-muted-foreground">
                     Sub {idx + 1}
                   </span>

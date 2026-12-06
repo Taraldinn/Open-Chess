@@ -49,7 +49,7 @@ export default async function DashboardPage() {
             Active events at top, drafts and completed tournaments below.
           </p>
         </div>
-        <MagicShimmerLink href="/t/new">
+        <MagicShimmerLink href="/t/new" className="w-full sm:w-auto">
           <PlusIcon className="size-4" />
           New tournament
         </MagicShimmerLink>
@@ -118,8 +118,12 @@ export default async function DashboardPage() {
                       </span>
                     </div>
 
-                    <div className="mt-4 flex flex-wrap items-center gap-2 border-t pt-3.5">
-                      <MagicShimmerLink href={`/t/${t.slug}/manage/rounds`} size="sm">
+                    <div className="mt-4 grid grid-cols-2 gap-2 border-t pt-3.5 sm:flex sm:flex-wrap sm:items-center">
+                      <MagicShimmerLink
+                        href={`/t/${t.slug}/manage/rounds`}
+                        size="sm"
+                        className="col-span-2 sm:col-span-1"
+                      >
                         Rounds &amp; results
                       </MagicShimmerLink>
                       <MagicHoverLink
@@ -130,7 +134,7 @@ export default async function DashboardPage() {
                       </MagicHoverLink>
                       <Link
                         href={`/t/${t.slug}`}
-                        className={buttonVariants({ variant: 'outline', size: 'sm' }) + ' ml-auto'}
+                        className={buttonVariants({ variant: 'outline', size: 'sm' }) + ' sm:ml-auto'}
                       >
                         Live page
                         <ExternalLinkIcon />
@@ -148,7 +152,44 @@ export default async function DashboardPage() {
               <h2 id="all-events-heading" className="text-sm font-semibold">
                 {liveTournaments.length > 0 ? 'Drafts & completed' : 'Tournaments'} ({archiveTournaments.length})
               </h2>
-              <div className="overflow-hidden rounded-xl border bg-card">
+              {/* Mobile tap-friendly list */}
+              <div className="divide-y overflow-hidden rounded-xl border bg-card md:hidden">
+                {archiveTournaments.map((t) => (
+                  <div key={t.id} className="flex flex-col gap-3 p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-semibold">{t.name}</div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                          <span className="capitalize">{t.format.replace(/_/g, ' ')}</span>
+                          <span className="tabular-nums">
+                            · Round {t.current_round}/{t.total_rounds}
+                          </span>
+                        </div>
+                      </div>
+                      <StatusBadge status={t.status} />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <MagicHoverLink
+                        href={`/t/${t.slug}/manage/${t.format === 'team_swiss' ? 'teams' : 'players'}`}
+                        size="sm"
+                        className="w-full"
+                      >
+                        Manage
+                      </MagicHoverLink>
+                      <Link
+                        href={`/t/${t.slug}`}
+                        className={buttonVariants({ variant: 'outline', size: 'sm' }) + ' w-full'}
+                      >
+                        Live page
+                        <ExternalLinkIcon />
+                      </Link>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop table */}
+              <div className="hidden overflow-hidden rounded-xl border bg-card md:block">
                 <Table>
                   <TableHeader>
                     <TableRow>

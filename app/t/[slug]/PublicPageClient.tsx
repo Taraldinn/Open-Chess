@@ -142,12 +142,12 @@ export function PublicPageClient({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <ShinyButton onClick={() => setShareModalOpened(true)} className="h-9 px-3.5">
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <ShinyButton onClick={() => setShareModalOpened(true)} className="h-10 flex-1 px-4 sm:h-9 sm:flex-none sm:px-3.5">
               <Share2Icon className="size-4" />
               Share
             </ShinyButton>
-            <MagicHoverLink href={`/t/${tournament.slug}/manage/rounds`}>
+            <MagicHoverLink href={`/t/${tournament.slug}/manage/rounds`} className="flex-1 sm:flex-none">
               Arbiter desk
             </MagicHoverLink>
           </div>
