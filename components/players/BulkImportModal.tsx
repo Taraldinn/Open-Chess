@@ -136,10 +136,17 @@ export function BulkImportModal({
         <div className="flex flex-col gap-3">
           <div className="relative">
             <FileSpreadsheetIcon className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input type="file" accept=".csv,.txt" className="pl-8" onChange={handleFileUpload} />
+            <Input
+              aria-label="Upload CSV or text file of players"
+              type="file"
+              accept=".csv,.txt"
+              className="pl-8"
+              onChange={handleFileUpload}
+            />
           </div>
 
           <Textarea
+            aria-label="Paste player list"
             placeholder={'Magnus Carlsen, 2882, Norway\nHikaru Nakamura, 2875, USA\nFabiano Caruana, 2805'}
             rows={6}
             value={rawText}

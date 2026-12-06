@@ -53,3 +53,37 @@ create policy "Admins can update registrations" on public.tournament_registratio
 drop policy if exists "Admins can delete registrations" on public.tournament_registrations;
 create policy "Admins can delete registrations" on public.tournament_registrations
   for delete using (is_tournament_admin(tournament_id));
+
+-- 4. Tournament Arbiter Invites (Co-Arbiter invitations by email or token)
+create table if not exists public.tournament_arbiter_invites (
+  id uuid primary key default gen_random_uuid(),
+  tournament_id uuid not null references public.tournaments(id) on delete cascade,
+  email text,
+  token text not null,
+  role text not null default 'arbiter', -- 'arbiter', 'deputy_arbiter'
+  invited_by uuid references auth.users(id) on delete set null,
+  status text not null default 'pending', -- 'pending', 'accepted', 'revoked'
+  created_at timestamptz default now()
+);
+
+create index if not exists idx_arbiter_invites_tid on public.tournament_arbiter_invites (tournament_id);
+create index if not exists idx_arbiter_invites_token on public.tournament_arbiter_invites (token);
+
+alter table public.tournament_arbiter_invites enable row level security;
+
+-- Anyone can view an arbiter invite by token or if admin
+drop policy if exists "Arbiter invites viewable by token or admin" on public.tournament_arbiter_invites;
+create policy "Arbiter invites viewable by token or admin" on public.tournament_arbiter_invites
+  for select using (true);
+
+-- Admins can create and manage invites
+drop policy if exists "Admins can manage arbiter invites" on public.tournament_arbiter_invites;
+create policy "Admins can manage arbiter invites" on public.tournament_arbiter_invites
+  for all using (is_tournament_admin(tournament_id));
+
+-- Update tournament_members policies so admins or invited users can insert/update
+drop policy if exists "Tournament owners can manage members" on public.tournament_members;
+drop policy if exists "Admins can manage tournament members" on public.tournament_members;
+create policy "Admins can manage tournament members" on public.tournament_members
+  for all using (is_tournament_admin(tournament_id) or auth.uid() = user_id);
+

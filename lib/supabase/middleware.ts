@@ -41,9 +41,12 @@ export async function updateSession(request: NextRequest) {
 
   const pathname = request.nextUrl.pathname;
   const code = request.nextUrl.searchParams.get('code');
+  const tokenHash = request.nextUrl.searchParams.get('token_hash');
+  const type = request.nextUrl.searchParams.get('type');
+  const isCallbackRoute = pathname === '/auth/callback' || pathname === '/auth/confirm';
 
-  // Seamlessly forward OAuth code if it lands on / or another page instead of /auth/callback
-  if (code && pathname !== '/auth/callback') {
+  // Seamlessly forward OAuth code or magic-link token_hash if it lands on / or another page
+  if ((code || (tokenHash && type)) && !isCallbackRoute) {
     const callbackUrl = request.nextUrl.clone();
     callbackUrl.pathname = '/auth/callback';
     return NextResponse.redirect(callbackUrl);
@@ -53,7 +56,7 @@ export async function updateSession(request: NextRequest) {
   const isProtectedPath =
     pathname.startsWith('/dashboard') ||
     pathname.startsWith('/t/new') ||
-    pathname.includes('/manage/');
+    /\/manage(\/|$)/.test(pathname);
 
   if (isProtectedPath && !user) {
     const redirectUrl = request.nextUrl.clone();

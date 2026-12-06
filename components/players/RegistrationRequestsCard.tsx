@@ -214,10 +214,8 @@ export function RegistrationRequestsCard({
       {/* Header and Private Link Control */}
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <div className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary">
-              <GlobeIcon className="size-5" />
-            </div>
+          <div className="flex items-start gap-2.5">
+            <GlobeIcon className="mt-1 size-4 shrink-0 text-primary" aria-hidden="true" />
             <div>
               <h3 className="text-lg font-bold tracking-tight">Private Registration &amp; Applications</h3>
               <p className="text-xs text-muted-foreground">

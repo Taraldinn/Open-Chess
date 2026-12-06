@@ -12,7 +12,6 @@ import {
   PencilIcon,
   PlayIcon,
   PlusIcon,
-  SparklesIcon,
   Trash2Icon,
   UploadIcon,
   UserCheckIcon,
@@ -290,7 +289,7 @@ export function PlayerList({
       {/* Check-In Bar & Batch Actions */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/20 px-3 py-2 text-xs">
         <div className="flex items-center gap-2">
-          <span className="font-semibold text-muted-foreground uppercase tracking-wide">Filter list:</span>
+          <span className="text-xs font-medium text-muted-foreground">Filter:</span>
           <div className="flex gap-1">
             <Button
               size="sm"
@@ -345,14 +344,15 @@ export function PlayerList({
       {/* Quick Add Player Form */}
       <div className="rounded-lg border bg-muted/40 p-3">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide">
-            <SparklesIcon className="size-4" />
+          <div className="flex items-center gap-1.5 text-xs font-semibold">
+            <PlusIcon className="size-3.5 text-primary" aria-hidden="true" />
             Quick add player
           </div>
           <span className="text-xs text-muted-foreground">Press Enter in any field to add immediately</span>
         </div>
         <div className="grid gap-2 sm:grid-cols-[2fr_1fr_1.5fr_auto]">
           <Input
+            aria-label="Player name"
             placeholder="Player name (e.g. Magnus Carlsen)"
             value={newName}
             onChange={(e) => setNewName(e.currentTarget.value)}
@@ -360,6 +360,7 @@ export function PlayerList({
             ref={nameInputRef}
           />
           <Input
+            aria-label="Player rating (optional)"
             type="number"
             min={0}
             max={3500}
@@ -372,6 +373,7 @@ export function PlayerList({
             onKeyDown={(e) => e.key === 'Enter' && handleAddPlayer()}
           />
           <Input
+            aria-label="Club or country (optional)"
             placeholder="Club or country (optional)"
             value={newClub}
             onChange={(e) => setNewClub(e.currentTarget.value)}

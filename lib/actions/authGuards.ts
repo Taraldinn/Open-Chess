@@ -13,7 +13,7 @@ export async function assertTournamentAdmin(tournamentId: string) {
 
   const { data: tournament, error } = await supabase
     .from('tournaments')
-    .select('id, owner_id, slug, name')
+    .select('id, owner_id, slug, name, settings')
     .eq('id', tournamentId)
     .single();
 
@@ -25,7 +25,7 @@ export async function assertTournamentAdmin(tournamentId: string) {
   const isOwner = tournament.owner_id === user.id;
 
   if (!isOwner) {
-    // Check if user is an invited co-organizer / arbiter
+    // 1. Check if user is in tournament_members
     const { data: member } = await supabase
       .from('tournament_members')
       .select('role')
@@ -33,8 +33,34 @@ export async function assertTournamentAdmin(tournamentId: string) {
       .eq('user_id', user.id)
       .single();
 
-    if (!member) {
+    // 2. Check settings.coArbiters fallback (matching by userId or invited email)
+    const coArbiters = (tournament.settings?.coArbiters || []) as any[];
+    const isCoArbiterInSettings = coArbiters.some(
+      (ca: any) =>
+        ca.status !== 'revoked' &&
+        (ca.userId === user.id ||
+          (user.email && ca.email && ca.email.trim().toLowerCase() === user.email.trim().toLowerCase()))
+    );
+
+    if (!member && !isCoArbiterInSettings) {
       throw new Error('Forbidden: You do not have permission to manage this tournament.');
+    }
+
+    // If matched by settings/email but missing in tournament_members, auto-link
+    if (!member && isCoArbiterInSettings) {
+      try {
+        await supabase
+          .from('tournament_members')
+          .insert({
+            tournament_id: tournamentId,
+            user_id: user.id,
+            role: 'arbiter',
+          })
+          .select()
+          .single();
+      } catch {
+        // Non-blocking sync
+      }
     }
   }
 
@@ -52,7 +78,7 @@ export async function verifyUserIsTournamentAdmin(slug: string): Promise<boolean
 
   const { data: tournament } = await supabase
     .from('tournaments')
-    .select('id, owner_id')
+    .select('id, owner_id, settings')
     .eq('slug', slug)
     .single();
 
@@ -67,5 +93,14 @@ export async function verifyUserIsTournamentAdmin(slug: string): Promise<boolean
     .eq('user_id', user.id)
     .single();
 
-  return Boolean(member);
+  if (member) return true;
+
+  const coArbiters = (tournament.settings?.coArbiters || []) as any[];
+  return coArbiters.some(
+    (ca: any) =>
+      ca.status !== 'revoked' &&
+      (ca.userId === user.id ||
+        (user.email && ca.email && ca.email.trim().toLowerCase() === user.email.trim().toLowerCase()))
+  );
 }
+

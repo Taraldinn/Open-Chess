@@ -1,4 +1,4 @@
-import { TrophyIcon } from 'lucide-react';
+import { BrandMark } from '@/components/icons/brand-mark';
 import { GithubIcon } from '@/components/icons/github-icon';
 import { buttonVariants } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
@@ -13,7 +13,7 @@ export function Footer() {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-col gap-1">
             <div className="flex items-center gap-2 font-bold">
-              <TrophyIcon className="size-[18px] text-primary" />
+              <BrandMark className="size-[18px]" />
               OpenVChess
             </div>
             <p className="text-xs text-muted-foreground">

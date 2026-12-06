@@ -19,15 +19,19 @@ interface StandingsTableProps {
 }
 
 function RankCell({ rank }: { rank: number }) {
-  if (rank === 1) return <Badge>1st</Badge>;
-  if (rank === 2) return <Badge variant="secondary">2nd</Badge>;
-  if (rank === 3) return <Badge variant="outline">3rd</Badge>;
-  return <span className="text-muted-foreground">#{rank}</span>;
+  if (rank === 1) {
+    return (
+      <span className="inline-flex size-6 items-center justify-center rounded bg-primary text-xs font-bold tabular-nums text-primary-foreground">
+        1
+      </span>
+    );
+  }
+  return <span className="font-semibold tabular-nums text-muted-foreground">#{rank}</span>;
 }
 
 export function StandingsTable({ standings, tournamentSlug }: StandingsTableProps) {
   if (standings.length === 0) {
-    return <p className="text-sm text-muted-foreground">No standings data available yet.</p>;
+    return <p className="p-4 text-sm text-muted-foreground">No standings data available yet.</p>;
   }
 
   return (
@@ -36,11 +40,11 @@ export function StandingsTable({ standings, tournamentSlug }: StandingsTableProp
         <TableRow>
           <TableHead className="w-16">Rank</TableHead>
           <TableHead>Player</TableHead>
-          <TableHead>Rating</TableHead>
-          <TableHead>Score</TableHead>
-          <TableHead>W-D-L</TableHead>
-          <TableHead>Buchholz</TableHead>
-          <TableHead>S-B</TableHead>
+          <TableHead className="tabular-nums">Rating</TableHead>
+          <TableHead className="tabular-nums">Score</TableHead>
+          <TableHead className="tabular-nums">W-D-L</TableHead>
+          <TableHead className="tabular-nums">Buchholz</TableHead>
+          <TableHead className="tabular-nums">S-B</TableHead>
           <TableHead>Colors</TableHead>
         </TableRow>
       </TableHeader>
@@ -53,19 +57,21 @@ export function StandingsTable({ standings, tournamentSlug }: StandingsTableProp
             <TableCell>
               <Link
                 href={`/t/${tournamentSlug}/players/${row.playerId}`}
-                className="font-semibold hover:underline"
+                className="font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-ring"
               >
                 {row.playerName}
               </Link>
               {row.club && <p className="text-xs text-muted-foreground">{row.club}</p>}
             </TableCell>
-            <TableCell>{row.rating || '-'}</TableCell>
-            <TableCell className="font-bold">{row.score}</TableCell>
-            <TableCell>
+            <TableCell className="tabular-nums">{row.rating || '-'}</TableCell>
+            <TableCell className="font-bold tabular-nums">{row.score}</TableCell>
+            <TableCell className="tabular-nums">
               {row.wins}-{row.draws}-{row.losses}
             </TableCell>
-            <TableCell>{row.tiebreaks?.buchholz?.toFixed(1) ?? '-'}</TableCell>
-            <TableCell>{row.tiebreaks?.sonneborn_berger?.toFixed(2) ?? '-'}</TableCell>
+            <TableCell className="tabular-nums">{row.tiebreaks?.buchholz?.toFixed(1) ?? '-'}</TableCell>
+            <TableCell className="tabular-nums">
+              {row.tiebreaks?.sonneborn_berger?.toFixed(2) ?? '-'}
+            </TableCell>
             <TableCell>
               <div className="flex gap-1">
                 {row.colorHistory.map((col, idx) => (

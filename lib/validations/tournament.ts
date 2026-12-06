@@ -42,7 +42,10 @@ export const createTournamentSchema = z.object({
     allowSelfCheckIn: z.boolean().default(true).optional(),
     checkedInPlayerIds: z.array(z.string()).default([]).optional(),
     roundPairingMethods: z.record(z.string()).default({}).optional(),
+    arbiterInviteToken: z.string().optional(),
+    coArbiters: z.array(z.any()).default([]).optional(),
   }),
 });
+
 
 export type CreateTournamentInput = z.infer<typeof createTournamentSchema>;

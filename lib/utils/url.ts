@@ -1,38 +1,50 @@
 /**
- * Helper to get the canonical site URL for redirects and sharing.
- * Prioritizes NEXT_PUBLIC_SITE_URL, then custom domains, then falls back to
- * the hardcoded production URL. Never returns a *.vercel.app URL for sharing
- * because those URLs have Vercel Deployment Protection and will redirect
- * visitors to Vercel login instead of the public tournament page.
+ * Normalizes a configured site URL by ensuring it has an http(s) protocol
+ * and no trailing slash. Returns null if the input is empty.
  */
-export function getCanonicalSiteUrl(): string {
-  const configuredUrl = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, '');
-  const isConfiguredProduction = configuredUrl && !configuredUrl.includes('localhost');
+export function normalizeSiteUrl(rawUrl?: string | null): string | null {
+  const trimmed = rawUrl?.trim().replace(/\/+$/, '');
+  if (!trimmed) return null;
 
-  // Always prefer an explicitly configured production URL
-  if (isConfiguredProduction) {
-    return configuredUrl;
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed;
   }
 
-  // If running in browser:
+  const isLocal =
+    trimmed.startsWith('localhost') ||
+    trimmed.startsWith('127.0.0.1');
+  return `${isLocal ? 'http' : 'https'}://${trimmed}`;
+}
+
+/**
+ * Helper to get the canonical site URL for redirects and sharing.
+ * In the browser, prefers the active origin (Cloudflare Workers domain,
+ * custom domain, or localhost) so links and redirects always match the
+ * active deployment. Only falls back to NEXT_PUBLIC_SITE_URL on the server
+ * or when running behind a *.vercel.app preview URL.
+ */
+export function getCanonicalSiteUrl(): string {
+  const configuredUrl = normalizeSiteUrl(process.env.NEXT_PUBLIC_SITE_URL);
+
   if (typeof window !== 'undefined') {
-    const origin = window.location.origin;
-    const hostname = window.location.hostname;
+    const { origin, hostname } = window.location;
 
-    // Local dev
-    if (hostname === 'localhost' || hostname === '127.0.0.1') {
-      return origin;
+    if (hostname.endsWith('.vercel.app') && configuredUrl) {
+      return configuredUrl;
     }
 
-    // Never use a *.vercel.app URL — it has deployment protection that breaks
-    // public sharing and OAuth redirects. Fall through to the hardcoded fallback.
-    if (hostname.endsWith('.vercel.app')) {
-      return 'https://chess.shebafi.xyz';
-    }
-
-    // Custom domain — safe to use
     return origin;
   }
 
-  return 'https://chess.shebafi.xyz';
+  return configuredUrl ?? '';
+}
+
+/**
+ * Returns the auth callback URL for the current origin so PKCE code_verifier
+ * cookies written by the browser client are always sent to the same origin.
+ */
+export function getAuthCallbackUrl(next = '/dashboard'): string {
+  const safeNext = next.startsWith('/') && !next.startsWith('//') ? next : '/dashboard';
+  const baseUrl = getCanonicalSiteUrl();
+  return `${baseUrl}/auth/callback?next=${encodeURIComponent(safeNext)}`;
 }

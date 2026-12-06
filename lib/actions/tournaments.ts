@@ -30,6 +30,7 @@ export async function createTournamentAction(input: CreateTournamentInput) {
   const slug = generateSlug(validated.name);
 
   const defaultRegToken = `reg_${Math.random().toString(36).substring(2, 10)}${Math.random().toString(36).substring(2, 6)}`;
+  const defaultArbiterToken = `arb_${Math.random().toString(36).substring(2, 10)}${Math.random().toString(36).substring(2, 6)}`;
   const tournamentSettings = {
     ...validated.settings,
     registrationToken: validated.settings.registrationToken || defaultRegToken,
@@ -38,6 +39,8 @@ export async function createTournamentAction(input: CreateTournamentInput) {
     allowSelfCheckIn: validated.settings.allowSelfCheckIn ?? true,
     checkedInPlayerIds: validated.settings.checkedInPlayerIds || [],
     roundPairingMethods: validated.settings.roundPairingMethods || {},
+    arbiterInviteToken: validated.settings.arbiterInviteToken || defaultArbiterToken,
+    coArbiters: validated.settings.coArbiters || [],
   };
 
   const { data, error } = await supabase
@@ -83,8 +86,8 @@ export async function getTournamentsAction() {
     return [];
   }
 
-  // Strictly user-isolated: only tournaments owned by this user
-  const { data, error } = await supabase
+  // 1. Tournaments owned by user
+  const { data: owned, error } = await supabase
     .from('tournaments')
     .select('*')
     .eq('owner_id', user.id)
@@ -92,10 +95,46 @@ export async function getTournamentsAction() {
 
   if (error) {
     console.warn('Error fetching tournaments:', error.message);
-    return [];
   }
 
-  return (data || []) as any[];
+  // 2. Tournaments where user is a member / co-arbiter
+  let memberTournaments: any[] = [];
+  try {
+    const { data: members } = await supabase
+      .from('tournament_members')
+      .select('tournament_id, role')
+      .eq('user_id', user.id);
+
+    if (members && members.length > 0) {
+      const tIds = members.map((m: any) => m.tournament_id);
+      const { data: memberT } = await supabase
+        .from('tournaments')
+        .select('*')
+        .in('id', tIds);
+
+      if (memberT) {
+        memberTournaments = memberT.map((t: any) => ({
+          ...t,
+          userRole: members.find((m: any) => m.tournament_id === t.id)?.role || 'arbiter',
+        }));
+      }
+    }
+  } catch (mErr) {
+    console.warn('Error checking member tournaments:', mErr);
+  }
+
+  // Combine and deduplicate
+  const map = new Map<string, any>();
+  for (const t of owned || []) {
+    map.set(t.id, { ...t, userRole: 'owner' });
+  }
+  for (const t of memberTournaments) {
+    if (!map.has(t.id)) {
+      map.set(t.id, t);
+    }
+  }
+
+  return Array.from(map.values());
 }
 
 export async function getTournamentBySlugAction(slug: string) {
@@ -112,9 +151,15 @@ export async function getTournamentBySlugAction(slug: string) {
   }
 
   const t = data as any;
-  if (t && t.settings && !t.settings.registrationToken) {
-    t.settings.registrationToken = `reg_${t.id.replace(/-/g, '').substring(0, 10)}`;
+  if (t && t.settings) {
+    if (!t.settings.registrationToken) {
+      t.settings.registrationToken = `reg_${t.id.replace(/-/g, '').substring(0, 10)}`;
+    }
+    if (!t.settings.arbiterInviteToken) {
+      t.settings.arbiterInviteToken = `arb_${t.id.replace(/-/g, '').substring(0, 10)}`;
+    }
   }
 
   return t;
 }
+

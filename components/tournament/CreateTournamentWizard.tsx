@@ -4,12 +4,12 @@ import { useState } from 'react';
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
+  CalculatorIcon,
   CheckIcon,
   ClockIcon,
   Loader2Icon,
   MapPinIcon,
   SettingsIcon,
-  SparklesIcon,
   TrophyIcon,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -146,8 +146,8 @@ export function CreateTournamentWizard() {
       }
     } catch (err: any) {
       notify({
-        title: 'Creation Failed',
-        message: err.message || 'An unexpected error occurred.',
+        title: 'Could not create tournament',
+        message: err.message || 'Check your tournament settings and connection, then try again.',
         color: 'red',
       });
     } finally {
@@ -336,9 +336,9 @@ export function CreateTournamentWizard() {
 
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/50 p-3">
             <div className="flex items-center gap-2 text-sm font-medium">
-              <SparklesIcon className="size-4" />
+              <CalculatorIcon className="size-4 text-primary" aria-hidden="true" />
               Suggested rounds:
-              <Badge>{suggested} rounds</Badge>
+              <Badge className="tabular-nums">{suggested} rounds</Badge>
             </div>
             <Button variant="outline" size="sm" onClick={() => setTotalRounds(suggested)}>
               Use suggested ({suggested})

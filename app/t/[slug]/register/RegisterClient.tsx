@@ -9,7 +9,6 @@ import {
   LockIcon,
   MapPinIcon,
   ShieldAlertIcon,
-  SparklesIcon,
   TrophyIcon,
   UserCheckIcon,
 } from 'lucide-react';
@@ -89,7 +88,7 @@ export function RegisterClient({ tournament, token }: Props) {
       <div className="mx-auto max-w-xl">
         {/* Tournament Brand Header */}
         <div className="mb-6 text-center">
-          <Link href={`/t/${tournament.slug}`} className="inline-flex items-center gap-2 text-xs font-semibold tracking-wide uppercase text-muted-foreground hover:text-foreground">
+          <Link href={`/t/${tournament.slug}`} className="inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground hover:text-foreground">
             <TrophyIcon className="size-4 text-primary" />
             {tournament.name}
           </Link>
@@ -102,10 +101,8 @@ export function RegisterClient({ tournament, token }: Props) {
         {/* Check Token & Registration Status */}
         {!isTokenValid ? (
           <Card className="border-destructive/40 bg-destructive/5 text-center p-6">
-            <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-destructive/10 text-destructive">
-              <LockIcon className="size-6" />
-            </div>
-            <CardHeader className="p-0 pt-4">
+            <LockIcon className="mx-auto size-7 text-destructive" aria-hidden="true" />
+            <CardHeader className="p-0 pt-3">
               <CardTitle className="text-lg">Private Registration Link Required</CardTitle>
               <CardDescription className="text-sm">
                 This tournament requires a valid private invitation token to register. The link you used is missing or has an expired token.

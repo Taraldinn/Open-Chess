@@ -63,7 +63,9 @@ interface Props {
 }
 
 function errorMessage(err: unknown) {
-  return err instanceof Error ? err.message : 'Something went wrong';
+  return err instanceof Error
+    ? err.message
+    : 'Could not save the team change. Check your connection and try again.';
 }
 
 function TeamCard({
@@ -231,6 +233,7 @@ function TeamCard({
 
       <div className="grid gap-2 sm:grid-cols-[2fr_1fr_auto]">
         <Input
+          aria-label="Player name"
           placeholder={rosterFull ? 'Roster full' : 'Player name'}
           value={playerName}
           disabled={rosterFull}
@@ -238,6 +241,7 @@ function TeamCard({
           onKeyDown={(e) => e.key === 'Enter' && addPlayer()}
         />
         <Input
+          aria-label="Player rating"
           type="number"
           min={0}
           max={3500}
@@ -305,6 +309,7 @@ export function TeamManagementClient({ tournamentId, tournamentSlug, initialTeam
         </div>
         <div className="flex gap-2">
           <Input
+            aria-label="Team name"
             placeholder="Team name"
             value={newName}
             onChange={(e) => setNewName(e.currentTarget.value)}

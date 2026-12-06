@@ -41,6 +41,17 @@ export type TeamStatus = 'active' | 'withdrawn';
 
 export type RoundStatus = 'draft' | 'published' | 'completed';
 
+export interface CoArbiterInfo {
+  id: string;
+  userId?: string;
+  email: string;
+  name?: string;
+  role: 'chief_arbiter' | 'arbiter' | 'deputy_arbiter';
+  status: 'active' | 'invited';
+  inviteToken?: string;
+  createdAt: string;
+}
+
 export interface TournamentSettings {
   winPoints: number;
   drawPoints: number;
@@ -55,7 +66,10 @@ export interface TournamentSettings {
   roundPairingMethods?: Record<string, string>;
   checkedInPlayerIds?: string[];
   pendingRegistrations?: any[];
+  arbiterInviteToken?: string;
+  coArbiters?: CoArbiterInfo[];
 }
+
 
 export interface Database {
   public: {
@@ -331,7 +345,40 @@ export interface Database {
           created_at?: string;
         };
       };
+      tournament_arbiter_invites: {
+        Row: {
+          id: string;
+          tournament_id: string;
+          email: string | null;
+          token: string;
+          role: string;
+          invited_by: string | null;
+          status: 'pending' | 'accepted' | 'revoked';
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          tournament_id: string;
+          email?: string | null;
+          token: string;
+          role?: string;
+          invited_by?: string | null;
+          status?: 'pending' | 'accepted' | 'revoked';
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          tournament_id?: string;
+          email?: string | null;
+          token?: string;
+          role?: string;
+          invited_by?: string | null;
+          status?: 'pending' | 'accepted' | 'revoked';
+          created_at?: string;
+        };
+      };
     };
+
     Views: Record<string, never>;
     Functions: {
       is_tournament_admin: {

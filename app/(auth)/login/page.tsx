@@ -1,7 +1,8 @@
 'use client';
 
-import { Suspense, useState } from 'react';
-import { AlertCircleIcon, ArrowLeftIcon, Loader2Icon, MailIcon, TrophyIcon } from 'lucide-react';
+import { Suspense, useEffect, useState } from 'react';
+import { AlertCircleIcon, ArrowLeftIcon, Loader2Icon, MailIcon } from 'lucide-react';
+import { BrandMark } from '@/components/icons/brand-mark';
 import { GoogleIcon } from '@/components/icons/google-icon';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -11,30 +12,71 @@ import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
 import { notify } from '@/lib/notify';
 import { createClient } from '@/lib/supabase/client';
-import { getCanonicalSiteUrl } from '@/lib/utils/url';
+import { getAuthCallbackUrl } from '@/lib/utils/url';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+
+function getAuthErrorMessage(errorCode: string | null, errorDescription: string | null): string | null {
+  if (!errorCode && !errorDescription) return null;
+
+  if (errorCode === 'unauthorized') {
+    return 'Please sign in to access organizer and tournament management.';
+  }
+  if (errorCode === 'access_denied') {
+    return 'Sign-in was cancelled. You can try again whenever you are ready.';
+  }
+  if (errorCode === 'otp_expired') {
+    return 'This magic link has expired or was already used. Please request a new one.';
+  }
+  if (errorDescription) {
+    return errorDescription;
+  }
+  if (errorCode === 'oauth_failed') {
+    return 'Google sign-in could not be completed. Please try again or use an email magic link.';
+  }
+  return 'Authentication failed. Please try again.';
+}
 
 function LoginForm() {
   const searchParams = useSearchParams();
   const next = searchParams.get('next') || '/dashboard';
   const errorParam = searchParams.get('error');
+  const errorDescriptionParam = searchParams.get('error_description');
 
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [magicLinkSent, setMagicLinkSent] = useState(false);
+  const [hashError, setHashError] = useState<{ code: string | null; description: string | null }>({
+    code: null,
+    description: null,
+  });
 
-  const handleMagicLink = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!email.trim()) return;
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.location.hash) return;
+    const hashParams = new URLSearchParams(window.location.hash.slice(1));
+    const code = hashParams.get('error_code') || hashParams.get('error');
+    const description = hashParams.get('error_description');
+    if (code || description) {
+      setHashError({ code, description });
+    }
+  }, []);
+
+  const authErrorMessage = getAuthErrorMessage(
+    errorParam || hashError.code,
+    errorDescriptionParam || hashError.description
+  );
+
+  const sendMagicLink = async () => {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) return;
 
     setLoading(true);
     const supabase = createClient();
-    const siteUrl = getCanonicalSiteUrl();
     const { error } = await supabase.auth.signInWithOtp({
-      email,
+      email: trimmedEmail,
       options: {
-        emailRedirectTo: `${siteUrl}/auth/callback?next=${encodeURIComponent(next)}`,
+        emailRedirectTo: getAuthCallbackUrl(next),
       },
     });
 
@@ -49,22 +91,28 @@ function LoginForm() {
       setMagicLinkSent(true);
       notify({
         title: 'Check Your Email',
-        message: `Magic sign-in link sent to ${email}`,
+        message: `Magic sign-in link sent to ${trimmedEmail}`,
         color: 'green',
       });
     }
   };
 
+  const handleMagicLink = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await sendMagicLink();
+  };
+
   const handleGoogleSignIn = async () => {
+    setGoogleLoading(true);
     const supabase = createClient();
-    const siteUrl = getCanonicalSiteUrl();
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: `${siteUrl}/auth/callback?next=${encodeURIComponent(next)}`,
+        redirectTo: getAuthCallbackUrl(next),
       },
     });
     if (error) {
+      setGoogleLoading(false);
       notify({
         title: 'Google Sign In Failed',
         message: error.message,
@@ -76,24 +124,18 @@ function LoginForm() {
   return (
     <Card>
       <CardHeader className="items-center text-center">
-        <TrophyIcon className="size-9 text-primary" />
-        <CardTitle className="text-xl">Welcome to OpenVChess</CardTitle>
+        <BrandMark className="mb-1 size-8" />
+        <CardTitle className="text-xl">Sign in to OpenVChess</CardTitle>
         <CardDescription>
           Sign in to create tournaments, manage pairings, and enter results.
         </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
-        {errorParam && (
+        {authErrorMessage && (
           <Alert variant="destructive">
             <AlertCircleIcon />
             <AlertTitle>Sign in error</AlertTitle>
-            <AlertDescription>
-              {errorParam === 'oauth_failed'
-                ? 'Google sign-in could not be completed. Please check your provider settings in Supabase.'
-                : errorParam === 'unauthorized'
-                ? 'Please sign in to access organizer and tournament management.'
-                : 'Authentication failed. Please try again.'}
-            </AlertDescription>
+            <AlertDescription>{authErrorMessage}</AlertDescription>
           </Alert>
         )}
 
@@ -101,17 +143,33 @@ function LoginForm() {
           <div className="flex flex-col items-center gap-3 text-center">
             <p className="font-semibold">Magic link sent</p>
             <p className="text-sm text-muted-foreground">
-              Check your inbox at <strong className="text-foreground">{email}</strong> to sign in
-              instantly.
+              Check your inbox (and spam folder) at{' '}
+              <strong className="text-foreground">{email.trim()}</strong> to sign in instantly.
             </p>
-            <Button variant="outline" onClick={() => setMagicLinkSent(false)}>
-              Back to sign in
-            </Button>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Button variant="outline" onClick={sendMagicLink} disabled={loading}>
+                {loading && <Loader2Icon className="animate-spin" />}
+                Resend link
+              </Button>
+              <Button variant="ghost" onClick={() => setMagicLinkSent(false)} disabled={loading}>
+                Back to sign in
+              </Button>
+            </div>
           </div>
         ) : (
           <form onSubmit={handleMagicLink} className="flex flex-col gap-4">
-            <Button type="button" variant="outline" size="lg" onClick={handleGoogleSignIn}>
-              <GoogleIcon className="size-4" />
+            <Button
+              type="button"
+              variant="outline"
+              size="lg"
+              onClick={handleGoogleSignIn}
+              disabled={googleLoading || loading}
+            >
+              {googleLoading ? (
+                <Loader2Icon className="animate-spin" />
+              ) : (
+                <GoogleIcon className="size-4" />
+              )}
               Continue with Google
             </Button>
 
@@ -137,7 +195,7 @@ function LoginForm() {
               </div>
             </div>
 
-            <Button type="submit" size="lg" disabled={loading}>
+            <Button type="submit" size="lg" disabled={loading || googleLoading}>
               {loading && <Loader2Icon className="animate-spin" />}
               Send magic link
             </Button>

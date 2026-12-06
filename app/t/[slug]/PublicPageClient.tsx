@@ -15,8 +15,9 @@ import {
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { NumberTicker } from '@/components/ui/number-ticker';
 import { Progress } from '@/components/ui/progress';
+import { ShineBorder } from '@/components/ui/shine-border';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   Table,
@@ -31,7 +32,10 @@ import { StandingsTable } from '@/components/chess/StandingsTable';
 import { Crosstable } from '@/components/chess/Crosstable';
 import { RealtimeListener } from '@/components/chess/RealtimeListener';
 import { ExportShareModal } from '@/components/chess/ExportShareModal';
+import { cn } from '@/lib/utils';
 import type { PastGame, PlayerInfo, StandingRow } from '@/lib/formats';
+
+const VALID_TABS = new Set(['overview', 'pairings', 'standings', 'crosstable', 'players', 'info']);
 
 interface Props {
   tournament: any;
@@ -39,29 +43,50 @@ interface Props {
   allGames: PastGame[];
   publicRounds: PublicRoundItem[];
   standings: StandingRow[];
-}
-
-function Stat({ value, label }: { value: React.ReactNode; label: string }) {
-  return (
-    <div className="rounded-lg border bg-card px-4 py-3">
-      <div className="text-2xl font-bold leading-tight tracking-tight">{value}</div>
-      <div className="text-xs font-medium text-muted-foreground">{label}</div>
-    </div>
-  );
+  initialTab?: string;
 }
 
 function Detail({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div>
-      <p className="text-xs font-medium uppercase text-muted-foreground">{label}</p>
-      <p className="text-sm font-semibold">{children}</p>
+    <div className="flex flex-col gap-0.5">
+      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+      <dd className="text-sm font-semibold">{children}</dd>
     </div>
   );
 }
 
-export function PublicPageClient({ tournament, players, allGames, publicRounds, standings }: Props) {
-  const [activeTab, setActiveTab] = useState<string>('overview');
+function formatFormatLabel(format: string) {
+  return format
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+export function PublicPageClient({
+  tournament,
+  players,
+  allGames,
+  publicRounds,
+  standings,
+  initialTab,
+}: Props) {
+  const [activeTab, setActiveTab] = useState<string>(
+    initialTab && VALID_TABS.has(initialTab) ? initialTab : 'overview'
+  );
   const [shareModalOpened, setShareModalOpened] = useState(false);
+
+  const handleTabChange = (nextTab: string | null) => {
+    if (!nextTab || !VALID_TABS.has(nextTab)) return;
+    setActiveTab(nextTab);
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      if (nextTab === 'overview') {
+        url.searchParams.delete('tab');
+      } else {
+        url.searchParams.set('tab', nextTab);
+      }
+      window.history.replaceState(null, '', url.toString());
+    }
+  };
 
   const gamesPlayed = allGames.filter((g) => g.result !== 'unplayed').length;
   const gamesTotal = allGames.length;
@@ -71,28 +96,33 @@ export function PublicPageClient({ tournament, players, allGames, publicRounds, 
     : 0;
   const leaders = standings.slice(0, 3);
   const isFinished = tournament.status === 'finished';
+  const statusLabel =
+    tournament.status === 'draft'
+      ? 'Draft'
+      : tournament.status === 'running'
+      ? 'Live'
+      : tournament.status === 'registration'
+      ? 'Registration'
+      : 'Finished';
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:py-8">
-      <Card className="mb-6 gap-5 bg-muted/40 p-5">
+      {/* Tournament Masthead */}
+      <section className="mb-6 flex flex-col gap-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="mb-2 flex flex-wrap items-center gap-2">
-              <Badge variant="outline" className="uppercase">
-                {tournament.format.replace(/_/g, ' ')}
-              </Badge>
+              <Badge variant="outline">{formatFormatLabel(tournament.format)}</Badge>
               <Badge variant={tournament.status === 'running' ? 'default' : 'secondary'}>
-                {tournament.status === 'draft'
-                  ? 'Draft'
-                  : tournament.status === 'running'
-                  ? 'Live'
-                  : tournament.status}
+                {statusLabel}
               </Badge>
               <RealtimeListener tournamentId={tournament.id} />
             </div>
             <h1 className="mb-1.5 text-2xl font-bold tracking-tight sm:text-3xl">{tournament.name}</h1>
             {tournament.description && (
-              <p className="mb-2 line-clamp-3 text-sm text-muted-foreground">{tournament.description}</p>
+              <p className="mb-2 max-w-2xl line-clamp-3 text-sm text-muted-foreground">
+                {tournament.description}
+              </p>
             )}
             <div className="flex flex-wrap gap-4 text-sm text-muted-foreground">
               {tournament.time_control && (
@@ -119,113 +149,156 @@ export function PublicPageClient({ tournament, players, allGames, publicRounds, 
               href={`/t/${tournament.slug}/manage/rounds`}
               className={buttonVariants({ variant: 'outline' })}
             >
-              Arbiter
+              Arbiter desk
             </Link>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Stat value={activePlayers} label="Players" />
-          <Stat value={`${tournament.current_round}/${tournament.total_rounds}`} label="Round" />
-          <Stat
-            value={
-              <>
-                {gamesPlayed}
+        {/* Unified Scoreboard Strip */}
+        <div className="relative overflow-hidden rounded-xl border bg-card">
+          {tournament.status === 'running' && (
+            <ShineBorder
+              borderWidth={1.5}
+              duration={12}
+              shineColor={['#10b981', '#0ea5e9', '#f59e0b']}
+            />
+          )}
+          <div className="grid grid-cols-2 divide-y sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+            <div className="px-4 py-3">
+              <div className="text-xl font-bold tabular-nums leading-tight">
+                <NumberTicker value={activePlayers} />
+              </div>
+              <div className="text-xs text-muted-foreground">Active players</div>
+            </div>
+            <div className="px-4 py-3 max-sm:border-l">
+              <div className="text-xl font-bold tabular-nums leading-tight">
+                {tournament.current_round}
+                <span className="text-sm font-normal text-muted-foreground">
+                  {' '}
+                  / {tournament.total_rounds}
+                </span>
+              </div>
+              <div className="text-xs text-muted-foreground">Current round</div>
+            </div>
+            <div className="px-4 py-3">
+              <div className="text-xl font-bold tabular-nums leading-tight">
+                <NumberTicker value={gamesPlayed} />
                 <span className="text-sm font-normal text-muted-foreground"> / {gamesTotal}</span>
-              </>
-            }
-            label="Games played"
-          />
-          <Stat value={leaders[0] ? leaders[0].score : '-'} label="Top score" />
+              </div>
+              <div className="text-xs text-muted-foreground">Games scored</div>
+            </div>
+            <div className="px-4 py-3 max-sm:border-l">
+              <div className="text-xl font-bold tabular-nums leading-tight">
+                {leaders[0] ? leaders[0].score : '-'}
+              </div>
+              <div className="text-xs text-muted-foreground">Leading score</div>
+            </div>
+          </div>
+          <Progress value={roundPct} className="gap-0" aria-label="Tournament round progress" />
         </div>
-        <Progress value={roundPct} />
-      </Card>
+      </section>
 
-      <Tabs value={activeTab} onValueChange={(v) => v && setActiveTab(String(v))}>
-        <div className="mb-4 max-w-full overflow-x-auto">
-          <TabsList className="w-max">
-            <TabsTrigger value="overview" className="px-3">
+      <Tabs value={activeTab} onValueChange={handleTabChange}>
+        <div className="mb-5 max-w-full overflow-x-auto border-b">
+          <TabsList variant="line" className="w-max">
+            <TabsTrigger value="overview" className="px-3 pb-2">
               <HomeIcon />
               Overview
             </TabsTrigger>
-            <TabsTrigger value="pairings" className="px-3">
+            <TabsTrigger value="pairings" className="px-3 pb-2">
               <FlameIcon />
               Pairings
             </TabsTrigger>
-            <TabsTrigger value="standings" className="px-3">
+            <TabsTrigger value="standings" className="px-3 pb-2">
               <TrophyIcon />
               Standings
             </TabsTrigger>
-            <TabsTrigger value="crosstable" className="px-3">
+            <TabsTrigger value="crosstable" className="px-3 pb-2">
               <BarChart3Icon />
               Crosstable
             </TabsTrigger>
-            <TabsTrigger value="players" className="px-3">
+            <TabsTrigger value="players" className="px-3 pb-2">
               <UsersIcon />
               Players ({players.length})
             </TabsTrigger>
-            <TabsTrigger value="info" className="px-3">
+            <TabsTrigger value="info" className="px-3 pb-2">
               <InfoIcon />
-              Info
+              Rules &amp; info
             </TabsTrigger>
           </TabsList>
         </div>
 
         <TabsContent value="overview">
-          <div className="grid gap-4 md:grid-cols-2">
-            <Card className="gap-3 p-4">
-              <div className="flex items-center justify-between">
-                <h2 className="font-semibold">{isFinished ? 'Final podium' : 'Leaderboard'}</h2>
-                <Button variant="ghost" size="sm" onClick={() => setActiveTab('standings')}>
+          <div className="grid gap-5 md:grid-cols-2">
+            <section className="overflow-hidden rounded-xl border bg-card">
+              <div className="flex items-center justify-between border-b px-4 py-3">
+                <h2 className="text-sm font-semibold">{isFinished ? 'Final podium' : 'Leaders'}</h2>
+                <Button variant="ghost" size="sm" onClick={() => handleTabChange('standings')}>
                   Full standings
                 </Button>
               </div>
               {leaders.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Standings appear once results are in.</p>
+                <p className="p-4 text-sm text-muted-foreground">
+                  Standings appear once round results are entered.
+                </p>
               ) : (
-                <div className="flex flex-col gap-2">
+                <div className="divide-y">
                   {leaders.map((row) => (
                     <div
                       key={row.playerId}
-                      className="flex items-center justify-between gap-3 rounded-lg border p-2.5"
+                      className={cn(
+                        'flex items-center justify-between gap-3 px-4 py-3',
+                        row.rank === 1 && 'bg-primary/[0.04]'
+                      )}
                     >
                       <div className="flex min-w-0 items-center gap-3">
-                        <span className="w-6 text-center text-lg font-bold">
-                          {row.rank === 1 ? '🥇' : row.rank === 2 ? '🥈' : row.rank === 3 ? '🥉' : `#${row.rank}`}
+                        <span
+                          className={cn(
+                            'inline-flex size-7 shrink-0 items-center justify-center rounded-md text-xs font-bold tabular-nums',
+                            row.rank === 1
+                              ? 'bg-primary text-primary-foreground'
+                              : 'bg-muted text-foreground'
+                          )}
+                        >
+                          {row.rank}
                         </span>
                         <div className="min-w-0">
                           <Link
                             href={`/t/${tournament.slug}/players/${row.playerId}`}
-                            className="break-words text-sm font-semibold hover:underline"
+                            className="break-words text-sm font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-ring"
                           >
                             {row.playerName}
                           </Link>
-                          <p className="text-xs text-muted-foreground">
-                            {row.wins}W {row.draws}D {row.losses}L
+                          <p className="text-xs tabular-nums text-muted-foreground">
+                            {row.wins}W · {row.draws}D · {row.losses}L
                           </p>
                         </div>
                       </div>
-                      <Badge variant="secondary">{row.score} pts</Badge>
+                      <span className="text-sm font-bold tabular-nums">{row.score} pts</span>
                     </div>
                   ))}
                 </div>
               )}
-            </Card>
+            </section>
 
-            <Card className="gap-3 p-4">
-              <div className="flex items-center justify-between">
-                <h2 className="font-semibold">Round {tournament.current_round || 1} boards</h2>
-                <Button variant="ghost" size="sm" onClick={() => setActiveTab('pairings')}>
+            <section className="overflow-hidden rounded-xl border bg-card">
+              <div className="flex items-center justify-between border-b px-4 py-3">
+                <h2 className="text-sm font-semibold">
+                  Round {tournament.current_round || 1} boards
+                </h2>
+                <Button variant="ghost" size="sm" onClick={() => handleTabChange('pairings')}>
                   All pairings
                 </Button>
               </div>
-              <PublicPairings
-                rounds={publicRounds}
-                currentRound={tournament.current_round}
-                limit={4}
-                hideRoundTabs
-              />
-            </Card>
+              <div className="p-3">
+                <PublicPairings
+                  rounds={publicRounds}
+                  currentRound={tournament.current_round}
+                  limit={4}
+                  hideRoundTabs
+                />
+              </div>
+            </section>
           </div>
         </TabsContent>
 
@@ -234,99 +307,96 @@ export function PublicPageClient({ tournament, players, allGames, publicRounds, 
         </TabsContent>
 
         <TabsContent value="standings">
-          <Card className="p-3">
+          <div className="overflow-hidden rounded-xl border bg-card">
             <StandingsTable standings={standings} tournamentSlug={tournament.slug} />
-          </Card>
+          </div>
         </TabsContent>
 
         <TabsContent value="crosstable">
-          <Card className="p-3">
+          <div className="overflow-hidden rounded-xl border bg-card">
             <Crosstable standings={standings} games={allGames} totalRounds={tournament.total_rounds} />
-          </Card>
+          </div>
         </TabsContent>
 
         <TabsContent value="players">
-          <Card className="p-3">
+          <div className="overflow-hidden rounded-xl border bg-card">
             <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-16">Seed</TableHead>
                   <TableHead>Name</TableHead>
-                  <TableHead>Rating</TableHead>
-                  <TableHead>Club / Country</TableHead>
+                  <TableHead className="tabular-nums">Rating</TableHead>
+                  <TableHead>Club / Federation</TableHead>
                   <TableHead>Status</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {players.map((p) => (
                   <TableRow key={p.id}>
-                    <TableCell className="font-bold">#{p.seed}</TableCell>
+                    <TableCell className="font-semibold tabular-nums">#{p.seed}</TableCell>
                     <TableCell>
                       <Link
                         href={`/t/${tournament.slug}/players/${p.id}`}
-                        className="font-semibold hover:underline"
+                        className="font-semibold hover:underline focus-visible:outline-2 focus-visible:outline-ring"
                       >
                         {p.name}
                       </Link>
                     </TableCell>
-                    <TableCell>{p.rating || '-'}</TableCell>
+                    <TableCell className="tabular-nums">{p.rating || '-'}</TableCell>
                     <TableCell>{p.club || '-'}</TableCell>
                     <TableCell>
-                      <Badge variant={p.status === 'active' ? 'secondary' : 'destructive'}>{p.status}</Badge>
+                      <Badge variant={p.status === 'active' ? 'secondary' : 'destructive'}>
+                        {p.status}
+                      </Badge>
                     </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
-          </Card>
+          </div>
         </TabsContent>
 
         <TabsContent value="info">
-          <div className="grid gap-4 md:grid-cols-2">
-            <Card className="gap-3 p-4">
-              <h2 className="font-semibold">Tournament details</h2>
-              <Detail label="Format">
-                <span className="capitalize">{tournament.format.replace(/_/g, ' ')}</span>
-              </Detail>
-              <Detail label="Total rounds">{tournament.total_rounds} rounds</Detail>
-              <Detail label="Time control">{tournament.time_control || 'Unspecified'}</Detail>
-              <Detail label="Venue">{tournament.venue || 'Online'}</Detail>
-            </Card>
+          <div className="grid gap-5 md:grid-cols-2">
+            <section className="rounded-xl border bg-card p-5">
+              <h2 className="mb-4 text-sm font-semibold">Tournament details</h2>
+              <dl className="grid gap-3">
+                <Detail label="Format">{formatFormatLabel(tournament.format)}</Detail>
+                <Detail label="Total rounds">
+                  <span className="tabular-nums">{tournament.total_rounds} rounds</span>
+                </Detail>
+                <Detail label="Time control">{tournament.time_control || 'Unspecified'}</Detail>
+                <Detail label="Venue">{tournament.venue || 'Online'}</Detail>
+              </dl>
+            </section>
 
-            <Card className="gap-3 p-4">
-              <h2 className="font-semibold">Scoring &amp; tie-breaks</h2>
-              <Detail label="Points system">
-                Win: {tournament.settings?.winPoints ?? 1} pt | Draw: {tournament.settings?.drawPoints ?? 0.5}{' '}
-                pt | Bye: {tournament.settings?.byePoints ?? 1} pt
-              </Detail>
-              <div>
-                <p className="mb-1 text-xs font-medium uppercase text-muted-foreground">Tie-break order</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {(tournament.settings?.tieBreaks || ['buchholz', 'sonneborn_berger', 'wins']).map(
-                    (tb: string) => (
-                      <Badge key={tb} variant="outline">
-                        {tb.replace(/_/g, ' ')}
-                      </Badge>
-                    )
-                  )}
+            <section className="rounded-xl border bg-card p-5">
+              <h2 className="mb-4 text-sm font-semibold">Scoring &amp; tie-breaks</h2>
+              <dl className="grid gap-4">
+                <Detail label="Points system">
+                  <span className="tabular-nums">
+                    Win: {tournament.settings?.winPoints ?? 1} pt · Draw:{' '}
+                    {tournament.settings?.drawPoints ?? 0.5} pt · Bye:{' '}
+                    {tournament.settings?.byePoints ?? 1} pt
+                  </span>
+                </Detail>
+                <div className="flex flex-col gap-1.5">
+                  <dt className="text-xs font-medium text-muted-foreground">Tie-break order</dt>
+                  <dd className="flex flex-wrap gap-1.5">
+                    {(tournament.settings?.tieBreaks || ['buchholz', 'sonneborn_berger', 'wins']).map(
+                      (tb: string, idx: number) => (
+                        <Badge key={tb} variant="outline" className="tabular-nums">
+                          {idx + 1}. {tb.replace(/_/g, ' ')}
+                        </Badge>
+                      )
+                    )}
+                  </dd>
                 </div>
-              </div>
-            </Card>
+              </dl>
+            </section>
           </div>
         </TabsContent>
       </Tabs>
-
-      <p className="mt-8 text-center text-xs text-muted-foreground">
-        Powered by OpenVChess ·{' '}
-        <a
-          href="https://github.com/Taraldinn"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="font-semibold text-foreground hover:underline"
-        >
-          github.com/Taraldinn
-        </a>
-      </p>
 
       <ExportShareModal
         opened={shareModalOpened}

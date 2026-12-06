@@ -84,12 +84,10 @@ export function EditPlayerModal({
     <Dialog open={opened} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-w-md">
         <DialogHeader>
-          <div className="flex items-center gap-2">
-            <div className="flex size-8 items-center justify-center rounded-full bg-primary/10 text-primary">
-              <PencilIcon className="size-4" />
-            </div>
-            <DialogTitle>Edit Player</DialogTitle>
-          </div>
+          <DialogTitle className="flex items-center gap-2">
+            <PencilIcon className="size-4 text-primary" aria-hidden="true" />
+            Edit Player
+          </DialogTitle>
           <DialogDescription>
             Update player name, rating, or club affiliation.
           </DialogDescription>

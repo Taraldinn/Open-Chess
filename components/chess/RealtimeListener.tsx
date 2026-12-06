@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import { RadioIcon } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { Badge } from '@/components/ui/badge';
 
@@ -36,8 +37,8 @@ export function RealtimeListener({ tournamentId }: RealtimeListenerProps) {
 
   return (
     <Badge variant="outline" className="gap-1.5">
-      <span className="size-1.5 rounded-full bg-emerald-500" />
-      Live updates on
+      <RadioIcon className="size-3 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+      Live sync
     </Badge>
   );
 }

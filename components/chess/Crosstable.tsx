@@ -20,7 +20,7 @@ interface CrosstableProps {
 
 export function Crosstable({ standings, games, totalRounds }: CrosstableProps) {
   if (standings.length === 0) {
-    return <p className="text-sm text-muted-foreground">No tournament data to display.</p>;
+    return <p className="p-4 text-sm text-muted-foreground">No tournament data to display.</p>;
   }
 
   const rankMap = new Map<string, number>();
@@ -47,9 +47,9 @@ export function Crosstable({ standings, games, totalRounds }: CrosstableProps) {
       <TableBody>
         {standings.map((row) => (
           <TableRow key={row.playerId}>
-            <TableCell className="font-bold">{row.rank}</TableCell>
+            <TableCell className="font-bold tabular-nums">{row.rank}</TableCell>
             <TableCell className="font-semibold">{row.playerName}</TableCell>
-            <TableCell>{row.rating || '-'}</TableCell>
+            <TableCell className="tabular-nums">{row.rating || '-'}</TableCell>
             {roundsArray.map((r) => {
               const game = games.find(
                 (g) =>
@@ -98,8 +98,8 @@ export function Crosstable({ standings, games, totalRounds }: CrosstableProps) {
                 </TableCell>
               );
             })}
-            <TableCell className="text-center font-bold">{row.score}</TableCell>
-            <TableCell className="text-center">
+            <TableCell className="text-center font-bold tabular-nums">{row.score}</TableCell>
+            <TableCell className="text-center tabular-nums">
               {row.tiebreaks?.sonneborn_berger?.toFixed(1) ?? '-'}
             </TableCell>
           </TableRow>

@@ -39,7 +39,11 @@ function PlayerRow({
       </div>
       <p className="min-w-0 break-words text-sm font-semibold">
         {name}
-        {rating ? <span className="ml-1.5 text-xs font-normal text-muted-foreground">({rating})</span> : null}
+        {rating ? (
+          <span className="ml-1.5 text-xs font-normal tabular-nums text-muted-foreground">
+            ({rating})
+          </span>
+        ) : null}
       </p>
     </div>
   );
@@ -50,9 +54,11 @@ export function PairingBoard({ game, disabled, onSetResult }: PairingBoardProps)
   const isFinished = game.result !== 'unplayed';
 
   return (
-    <Card className={cn('flex-row flex-wrap items-start justify-between gap-4 p-4', isFinished && 'bg-muted/50')}>
-      <div className="flex min-w-[220px] flex-1 flex-col gap-2">
-        <Badge variant={isFinished ? 'secondary' : 'default'}>Board {game.board}</Badge>
+    <Card className={cn('flex-row flex-wrap items-center justify-between gap-4 p-3.5 sm:px-4', isFinished && 'bg-muted/40')}>
+      <div className="flex min-w-[220px] flex-1 flex-col gap-1.5">
+        <Badge variant={isFinished ? 'secondary' : 'default'} className="tabular-nums">
+          Board {game.board}
+        </Badge>
         <PlayerRow color="white" name={game.whitePlayer?.name || 'Unknown'} rating={game.whitePlayer?.rating} />
         {isBye ? (
           <Badge variant="outline">BYE</Badge>

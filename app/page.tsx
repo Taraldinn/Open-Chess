@@ -1,90 +1,75 @@
-import Link from 'next/link';
-import {
-  ArrowRightIcon,
-  BarChart3Icon,
-  FlameIcon,
-  PlayIcon,
-  SparklesIcon,
-  TrophyIcon,
-  UsersIcon,
-} from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
-import { buttonVariants } from '@/components/ui/button';
-import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-
-const features = [
-  {
-    icon: TrophyIcon,
-    title: 'Multiple formats',
-    text: 'Swiss system, Round Robin (single/double), and exciting Single Elimination Knockouts.',
-  },
-  {
-    icon: FlameIcon,
-    title: 'Rule-based pairings',
-    text: 'Zero repeat pairings, balanced colors, strict float-down handling, and odd-player byes.',
-  },
-  {
-    icon: BarChart3Icon,
-    title: 'Live standings',
-    text: 'Buchholz, Sonneborn-Berger, Direct Encounter, and Wins computed automatically in real-time.',
-  },
-  {
-    icon: UsersIcon,
-    title: 'Public live pages',
-    text: 'No login needed for players and spectators. Live pairings, crosstables, and quick QR codes.',
-  },
-];
+import { GridPattern } from '@/components/ui/grid-pattern';
+import { BentoShowcase } from '@/components/landing/BentoShowcase';
+import { LiveBoardPreview } from '@/components/landing/LiveBoardPreview';
+import { MagicHeroActions } from '@/components/landing/MagicHeroActions';
+import { cn } from '@/lib/utils';
 
 export default function HomePage() {
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:py-12">
-      <section className="my-8 flex flex-col items-center gap-5 text-center sm:my-14">
-        <Badge variant="secondary" className="h-6 px-3">
-          <SparklesIcon />
-          Fast, fair chess tournament manager
-        </Badge>
+    <div className="relative overflow-hidden">
+      {/* Architectural tournament grid backdrop */}
+      <div className="relative border-b bg-card/40">
+        <GridPattern
+          width={36}
+          height={36}
+          squares={[
+            [2, 1],
+            [4, 2],
+            [3, 4],
+            [7, 1],
+            [8, 3],
+            [6, 5],
+            [11, 2],
+            [12, 4],
+          ]}
+          className={cn(
+            'fill-primary/[0.05] stroke-border/60',
+            '[mask-image:radial-gradient(680px_circle_at_65%_35%,white,transparent)]'
+          )}
+        />
 
-        <h1 className="max-w-3xl text-balance text-3xl font-bold tracking-tight sm:text-5xl">
-          Run chess tournaments in minutes
-        </h1>
+        <div className="relative mx-auto grid w-full max-w-6xl items-center gap-8 px-4 py-10 sm:py-14 lg:grid-cols-[1.05fr_1fr] lg:gap-12 lg:py-16">
+          <div className="flex flex-col items-start gap-5">
+            <div className="inline-flex items-center gap-2 rounded-md border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
+              <span className="size-2 rounded-[2px] bg-primary" aria-hidden="true" />
+              Swiss · Team Swiss · Round Robin · Knockout
+            </div>
 
-        <p className="max-w-2xl text-balance text-muted-foreground">
-          Swiss pairings with perfect Edmonds-Blossom matching, Round Robin tables, instant
-          brackets, mobile-ready live score entry, and public standings.
-        </p>
+            <h1 className="max-w-xl text-balance text-3xl font-bold tracking-tight sm:text-5xl sm:leading-[1.08]">
+              Pair rounds cleanly.{' '}
+              <span className="text-primary">Publish live boards.</span>
+            </h1>
 
-        <div className="flex flex-wrap justify-center gap-2">
-          {['Swiss', 'Round Robin', 'Knockout', 'Live sync'].map((f) => (
-            <Badge key={f} variant="outline">
-              {f}
-            </Badge>
-          ))}
-        </div>
+            <p className="max-w-lg text-pretty text-base text-muted-foreground">
+              Run over-the-board or online chess tournaments from player check-in to final
+              tie-breaks, with live public pairing sheets that need no player login.
+            </p>
 
-        <div className="mt-2 flex flex-wrap justify-center gap-2">
-          <Link href="/dashboard" className={buttonVariants({ size: 'lg' })}>
-            Go to dashboard
-            <ArrowRightIcon />
-          </Link>
-          <Link href="/t/new" className={buttonVariants({ variant: 'outline', size: 'lg' })}>
-            <PlayIcon />
-            Create tournament
-          </Link>
-        </div>
-      </section>
+            <MagicHeroActions />
 
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {features.map(({ icon: Icon, title, text }) => (
-          <Card key={title}>
-            <CardHeader>
-              <div className="mb-2 flex size-9 items-center justify-center rounded-lg bg-muted">
-                <Icon className="size-5" />
+            <dl className="mt-2 grid w-full max-w-lg grid-cols-1 gap-3 border-t pt-5 text-left sm:grid-cols-3 sm:gap-4">
+              <div>
+                <dt className="text-xs text-muted-foreground">Pairing engine</dt>
+                <dd className="text-sm font-semibold">Edmonds-Blossom</dd>
               </div>
-              <CardTitle>{title}</CardTitle>
-              <CardDescription>{text}</CardDescription>
-            </CardHeader>
-          </Card>
-        ))}
+              <div>
+                <dt className="text-xs text-muted-foreground">Tie-breaks</dt>
+                <dd className="text-sm font-semibold">Buchholz · S-B · DE</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Spectators</dt>
+                <dd className="text-sm font-semibold">Live URL &amp; QR</dd>
+              </div>
+            </dl>
+          </div>
+
+          <LiveBoardPreview />
+        </div>
+      </div>
+
+      {/* Asymmetric Live Stream + Format Specification */}
+      <section className="mx-auto w-full max-w-6xl px-4 py-10 sm:py-14">
+        <BentoShowcase />
       </section>
     </div>
   );

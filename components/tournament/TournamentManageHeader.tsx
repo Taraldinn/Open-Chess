@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { ArrowLeftIcon, ExternalLinkIcon, FlameIcon, UsersIcon } from 'lucide-react';
+import { ArrowLeftIcon, ExternalLinkIcon, FlameIcon, ShieldCheckIcon, UsersIcon } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -30,6 +30,7 @@ export function TournamentManageHeader({
   const getActiveTab = () => {
     if (pathname.includes('/manage/teams')) return 'teams';
     if (pathname.includes('/manage/rounds')) return 'rounds';
+    if (pathname.includes('/manage/arbiters')) return 'arbiters';
     if (pathname.includes('/manage/settings')) return 'settings';
     return 'players';
   };
@@ -64,47 +65,44 @@ export function TournamentManageHeader({
       <div className="mb-4">
         <h1 className="mb-1 break-words text-xl font-bold tracking-tight sm:text-2xl">{name}</h1>
         <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="outline" className="uppercase">
+          <Badge variant="outline" className="capitalize">
             {format.replace(/_/g, ' ')}
           </Badge>
           <Badge variant={status === 'running' ? 'default' : 'secondary'}>
             {status === 'draft' ? 'Draft' : status === 'running' ? 'Live' : status}
           </Badge>
-          <span className="text-sm text-muted-foreground">
+          <span className="text-sm tabular-nums text-muted-foreground">
             Round {currentRound} / {totalRounds}
           </span>
         </div>
       </div>
 
       <Tabs value={getActiveTab()} onValueChange={(val) => router.push(`/t/${slug}/manage/${val}`)}>
-        <TabsList>
-          {format === 'team_swiss' ? (
-
-            <TabsTrigger value="teams" className="px-3">
-
-              <UsersIcon />
-
-              Teams
-
+        <div className="max-w-full overflow-x-auto border-b">
+          <TabsList variant="line" className="w-max">
+            {format === 'team_swiss' ? (
+              <TabsTrigger value="teams" className="px-3 pb-2">
+                <UsersIcon />
+                Teams
+              </TabsTrigger>
+            ) : (
+              <TabsTrigger value="players" className="px-3 pb-2">
+                <UsersIcon />
+                Players
+              </TabsTrigger>
+            )}
+            <TabsTrigger value="rounds" className="px-3 pb-2">
+              <FlameIcon />
+              Rounds &amp; results
             </TabsTrigger>
-
-          ) : (
-
-            <TabsTrigger value="players" className="px-3">
-
-              <UsersIcon />
-
-              Players
-
+            <TabsTrigger value="arbiters" className="px-3 pb-2">
+              <ShieldCheckIcon />
+              Arbiters
             </TabsTrigger>
-
-          )}
-          <TabsTrigger value="rounds" className="px-3">
-            <FlameIcon />
-            Rounds &amp; results
-          </TabsTrigger>
-        </TabsList>
+          </TabsList>
+        </div>
       </Tabs>
     </div>
   );
 }
+

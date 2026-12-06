@@ -7,10 +7,12 @@ import type { PastGame, PlayerInfo } from '@/lib/formats';
 
 interface Props {
   params: Promise<{ slug: string }>;
+  searchParams?: Promise<{ tab?: string }>;
 }
 
-export default async function PublicTournamentPage({ params }: Props) {
+export default async function PublicTournamentPage({ params, searchParams }: Props) {
   const { slug } = await params;
+  const resolvedSearchParams = searchParams ? await searchParams : {};
   const tournament = await getTournamentBySlugAction(slug);
 
   if (!tournament) {
@@ -76,6 +78,7 @@ export default async function PublicTournamentPage({ params }: Props) {
       allGames={allGames}
       publicRounds={publicRounds}
       standings={standings}
+      initialTab={resolvedSearchParams.tab}
     />
   );
 }
