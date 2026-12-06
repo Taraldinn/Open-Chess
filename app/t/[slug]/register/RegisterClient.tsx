@@ -211,7 +211,7 @@ export function RegisterClient({ tournament, token }: Props) {
                 </CardDescription>
               </CardHeader>
 
-              <CardContent className="space-y-4">
+              <CardContent className="space-y-4 pb-5">
                 <div className="space-y-1.5">
                   <Label htmlFor="player-name">
                     Full Name <span className="text-destructive">*</span>

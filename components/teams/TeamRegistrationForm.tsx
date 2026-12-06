@@ -195,7 +195,7 @@ export function TeamRegistrationForm({ tournament, token }: Props) {
           </CardDescription>
         </CardHeader>
 
-        <CardContent className="space-y-5">
+        <CardContent className="space-y-5 pb-5">
           {/* Team Flag & Name */}
           <div className="space-y-1.5">
             <Label htmlFor="team-name">
