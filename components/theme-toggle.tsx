@@ -20,7 +20,7 @@ export function ThemeToggle() {
       <button
         type="button"
         aria-label="Toggle color scheme"
-        className={cn(buttonVariants({ variant: 'outline', size: 'icon' }))}
+        className={cn(buttonVariants({ variant: 'outline', size: 'icon' }), 'rounded-[10px]')}
       >
         <MoonIcon />
       </button>
@@ -36,7 +36,7 @@ export function ThemeToggle() {
       variant="circle"
       duration={360}
       aria-label="Toggle color scheme"
-      className={cn(buttonVariants({ variant: 'outline', size: 'icon' }))}
+      className={cn(buttonVariants({ variant: 'outline', size: 'icon' }), 'rounded-[10px]')}
     />
   );
 }

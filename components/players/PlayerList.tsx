@@ -140,7 +140,10 @@ export function PlayerList({
     );
 
     try {
-      await togglePlayerCheckInAction(player.id, targetState);
+      const res = await togglePlayerCheckInAction(player.id, targetState);
+      if (!res?.success) {
+        throw new Error(res?.error || 'Could not update check-in status.');
+      }
       notify({
         title: targetState ? 'Player Checked In' : 'Check-In Cleared',
         message: `${player.name} is now ${targetState ? 'checked in' : 'pending check-in'}.`,
@@ -151,7 +154,7 @@ export function PlayerList({
       setPlayers((prev) =>
         prev.map((p) => (p.id === player.id ? { ...p, checked_in: !targetState } : p))
       );
-      notify({ title: 'Error', message: err.message, color: 'red' });
+      notify({ title: 'Could not update check-in', message: err.message, color: 'red' });
     }
   };
 
@@ -162,14 +165,17 @@ export function PlayerList({
     );
 
     try {
-      await checkInAllAction(tournamentId, checkedIn);
+      const res = await checkInAllAction(tournamentId, checkedIn);
+      if (!res?.success) {
+        throw new Error(res?.error || 'Could not update check-ins.');
+      }
       notify({
         title: checkedIn ? 'All Players Checked In' : 'Check-Ins Cleared',
         message: checkedIn ? 'All active players are marked as checked in.' : 'Check-in statuses reset.',
         color: checkedIn ? 'green' : 'blue',
       });
     } catch (err: any) {
-      notify({ title: 'Error', message: err.message, color: 'red' });
+      notify({ title: 'Could not update check-ins', message: err.message, color: 'red' });
       router.refresh();
     }
   };

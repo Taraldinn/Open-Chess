@@ -1,11 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { LayoutDashboardIcon, MenuIcon, PlusIcon } from 'lucide-react';
 import { BrandMark } from '@/components/icons/brand-mark';
 import { GithubIcon } from '@/components/icons/github-icon';
 import { Button, buttonVariants } from '@/components/ui/button';
+import { ShimmerButton } from '@/components/ui/shimmer-button';
 import {
   Sheet,
   SheetClose,
@@ -23,6 +24,7 @@ const GITHUB_URL = 'https://github.com/Taraldinn';
 
 export function Navbar() {
   const pathname = usePathname();
+  const router = useRouter();
   const isDashboard = pathname === '/dashboard';
   const isNew = pathname === '/t/new';
 
@@ -31,37 +33,45 @@ export function Navbar() {
       <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-2 px-4">
         <Link
           href="/"
-          className="flex items-center gap-2 rounded-md px-1 py-0.5 font-bold tracking-tight focus-visible:outline-2 focus-visible:outline-ring"
+          className="flex items-center gap-2 rounded-[10px] px-1.5 py-1 font-bold tracking-tight focus-visible:outline-2 focus-visible:outline-ring"
         >
           <BrandMark />
           <span>OpenVChess</span>
         </Link>
 
-        <nav className="hidden items-center gap-1.5 md:flex" aria-label="Main navigation">
+        <nav className="hidden items-center gap-2 md:flex" aria-label="Main navigation">
           <Link
             href="/dashboard"
             aria-current={isDashboard ? 'page' : undefined}
             className={cn(
               buttonVariants({ variant: isDashboard ? 'secondary' : 'ghost' }),
+              'rounded-[10px]',
               isDashboard && 'font-semibold'
             )}
           >
             Dashboard
           </Link>
-          <Link
-            href="/t/new"
+          <ShimmerButton
+            type="button"
+            onClick={() => router.push('/t/new')}
             aria-current={isNew ? 'page' : undefined}
-            className={buttonVariants({ variant: isNew ? 'secondary' : 'default' })}
+            background="var(--primary)"
+            shimmerColor="#ffffff"
+            borderRadius="10px"
+            className={cn(
+              'h-8 gap-1.5 px-3.5 py-1.5 text-sm font-semibold shadow-sm',
+              isNew && 'ring-2 ring-ring ring-offset-2 ring-offset-background'
+            )}
           >
-            <PlusIcon />
-            New tournament
-          </Link>
+            <PlusIcon className="size-4" />
+            <span>New tournament</span>
+          </ShimmerButton>
           <a
             href={GITHUB_URL}
             target="_blank"
             rel="noopener noreferrer"
             aria-label="GitHub: Taraldinn"
-            className={buttonVariants({ variant: 'outline', size: 'icon' })}
+            className={cn(buttonVariants({ variant: 'outline', size: 'icon' }), 'rounded-[10px]')}
           >
             <GithubIcon />
           </a>
@@ -74,7 +84,14 @@ export function Navbar() {
           <UserMenu />
           <Sheet>
             <SheetTrigger
-              render={<Button variant="outline" size="icon" aria-label="Open navigation" />}
+              render={
+                <Button
+                  variant="outline"
+                  size="icon"
+                  aria-label="Open navigation"
+                  className="rounded-[10px]"
+                />
+              }
             >
               <MenuIcon />
             </SheetTrigger>
@@ -88,12 +105,25 @@ export function Navbar() {
               <div className="flex flex-col gap-2 px-4">
                 <SheetClose
                   nativeButton={false}
-                  render={<Link href="/dashboard" className={buttonVariants({ variant: 'secondary' })} />}
+                  render={
+                    <Link
+                      href="/dashboard"
+                      className={cn(buttonVariants({ variant: 'secondary' }), 'rounded-[10px]')}
+                    />
+                  }
                 >
                   <LayoutDashboardIcon />
                   Dashboard
                 </SheetClose>
-                <SheetClose nativeButton={false} render={<Link href="/t/new" className={buttonVariants()} />}>
+                <SheetClose
+                  nativeButton={false}
+                  render={
+                    <Link
+                      href="/t/new"
+                      className={cn(buttonVariants(), 'rounded-[10px]')}
+                    />
+                  }
+                >
                   <PlusIcon />
                   New tournament
                 </SheetClose>

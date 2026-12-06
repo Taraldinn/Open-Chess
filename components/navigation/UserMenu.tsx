@@ -20,6 +20,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Skeleton } from '@/components/ui/skeleton';
+import { cn } from '@/lib/utils';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
@@ -61,12 +62,12 @@ export function UserMenu() {
   };
 
   if (loading) {
-    return <Skeleton className="h-8 w-24" />;
+    return <Skeleton className="h-8 w-24 rounded-[10px]" />;
   }
 
   if (!user) {
     return (
-      <Link href="/login" className={buttonVariants({ variant: 'secondary' })}>
+      <Link href="/login" className={cn(buttonVariants({ variant: 'outline' }), 'rounded-[10px]')}>
         <UserIcon />
         Sign in
       </Link>
@@ -82,7 +83,7 @@ export function UserMenu() {
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="outline" className="gap-2 px-1.5" />}>
+      <DropdownMenuTrigger render={<Button variant="outline" className="gap-2 rounded-[10px] px-1.5" />}>
         <Avatar className="size-6">
           {avatarUrl && <AvatarImage src={avatarUrl} alt={displayName} />}
           <AvatarFallback>{displayName.charAt(0).toUpperCase()}</AvatarFallback>
