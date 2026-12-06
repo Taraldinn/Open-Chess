@@ -142,7 +142,7 @@ export function CreateTournamentWizard() {
           message: `Tournament ${name} successfully initialized.`,
           color: 'green',
         });
-        router.push(`/t/${res.slug}/manage/players`);
+        router.push(`/t/${res.slug}/manage/${format === 'team_swiss' ? 'teams' : 'players'}`);
       }
     } catch (err: any) {
       notify({
@@ -160,6 +160,7 @@ export function CreateTournamentWizard() {
     { value: 'round_robin', label: 'Round Robin (Everyone plays everyone)' },
     { value: 'double_round_robin', label: 'Double Round Robin (Home & Away colors)' },
     { value: 'knockout', label: 'Single Elimination (Knockout Bracket)' },
+    { value: 'team_swiss', label: 'Team Swiss (4-board team matches)' },
   ];
 
   const tieBreakItems = [

@@ -28,6 +28,7 @@ export function TournamentManageHeader({
   const router = useRouter();
 
   const getActiveTab = () => {
+    if (pathname.includes('/manage/teams')) return 'teams';
     if (pathname.includes('/manage/rounds')) return 'rounds';
     if (pathname.includes('/manage/settings')) return 'settings';
     return 'players';
@@ -77,10 +78,27 @@ export function TournamentManageHeader({
 
       <Tabs value={getActiveTab()} onValueChange={(val) => router.push(`/t/${slug}/manage/${val}`)}>
         <TabsList>
-          <TabsTrigger value="players" className="px-3">
-            <UsersIcon />
-            Players
-          </TabsTrigger>
+          {format === 'team_swiss' ? (
+
+            <TabsTrigger value="teams" className="px-3">
+
+              <UsersIcon />
+
+              Teams
+
+            </TabsTrigger>
+
+          ) : (
+
+            <TabsTrigger value="players" className="px-3">
+
+              <UsersIcon />
+
+              Players
+
+            </TabsTrigger>
+
+          )}
           <TabsTrigger value="rounds" className="px-3">
             <FlameIcon />
             Rounds &amp; results

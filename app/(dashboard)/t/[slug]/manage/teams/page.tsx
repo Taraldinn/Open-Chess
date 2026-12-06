@@ -1,0 +1,65 @@
+import { notFound, redirect } from 'next/navigation';
+import { getTournamentBySlugAction } from '@/lib/actions/tournaments';
+import { verifyUserIsTournamentAdmin } from '@/lib/actions/authGuards';
+import { createClient } from '@/lib/supabase/server';
+import { TournamentManageHeader } from '@/components/tournament/TournamentManageHeader';
+import { TeamManagementClient, type TeamItem } from './TeamManagementClient';
+
+interface Props {
+  params: Promise<{ slug: string }>;
+}
+
+export default async function ManageTeamsPage({ params }: Props) {
+  const { slug } = await params;
+  const isAuthorized = await verifyUserIsTournamentAdmin(slug);
+  if (!isAuthorized) {
+    redirect(`/t/${slug}?error=unauthorized`);
+  }
+
+  const tournament = await getTournamentBySlugAction(slug);
+  if (!tournament) notFound();
+
+  const supabase = (await createClient()) as any;
+  const [{ data: teams }, { data: invites }] = await Promise.all([
+    supabase.from('teams').select('*').eq('tournament_id', tournament.id).order('seed', { ascending: true }),
+    supabase
+      .from('team_captain_invites')
+      .select('team_id, token')
+      .eq('tournament_id', tournament.id)
+      .is('revoked_at', null),
+  ]);
+
+  const inviteByTeam = new Map<string, string>((invites ?? []).map((i: any) => [i.team_id, i.token]));
+  const players = (tournament.players || []) as any[];
+
+  const initialTeams: TeamItem[] = (teams ?? []).map((t: any) => ({
+    id: t.id,
+    name: t.name,
+    seed: t.seed,
+    status: t.status,
+    captainPlayerId: t.captain_player_id,
+    inviteToken: inviteByTeam.get(t.id) ?? null,
+    players: players
+      .filter((p) => p.team_id === t.id)
+      .map((p) => ({ id: p.id, name: p.name, rating: p.rating, role: p.team_role })),
+  }));
+
+  return (
+    <div className="mx-auto w-full max-w-6xl px-4 py-6">
+      <TournamentManageHeader
+        name={tournament.name}
+        slug={tournament.slug}
+        format={tournament.format}
+        status={tournament.status}
+        currentRound={tournament.current_round}
+        totalRounds={tournament.total_rounds}
+      />
+
+      <TeamManagementClient
+        tournamentId={tournament.id}
+        tournamentSlug={tournament.slug}
+        initialTeams={initialTeams}
+      />
+    </div>
+  );
+}

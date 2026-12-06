@@ -58,10 +58,17 @@ export default async function ManageRoundsPage({ params }: Props) {
         totalRounds={tournament.total_rounds}
       />
 
-      <RoundsManagementClient
-        tournament={tournament}
-        initialRounds={roundsWithPlayers}
-      />
+      {tournament.format === 'team_swiss' ? (
+        <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
+          Team rounds (lineups, pairings and results) are coming in the next phases. Set up teams and
+          rosters in the Teams tab first.
+        </div>
+      ) : (
+        <RoundsManagementClient
+          tournament={tournament}
+          initialRounds={roundsWithPlayers}
+        />
+      )}
     </div>
   );
 }

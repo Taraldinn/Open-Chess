@@ -21,6 +21,10 @@ export default async function ManagePlayersPage({ params }: Props) {
     notFound();
   }
 
+  if (tournament.format === 'team_swiss') {
+    redirect(`/t/${slug}/manage/teams`);
+  }
+
   const checkedInIds = new Set<string>(tournament.settings?.checkedInPlayerIds || []);
   const initialPlayers = (tournament.players || []).map((p: any) => ({
     ...p,

@@ -36,6 +36,8 @@ export type GameResult =
   | 'unplayed';
 
 export type PlayerStatus = 'active' | 'withdrawn';
+export type TeamRole = 'regular' | 'substitute';
+export type TeamStatus = 'active' | 'withdrawn';
 
 export type RoundStatus = 'draft' | 'published' | 'completed';
 
@@ -156,18 +158,27 @@ export interface Database {
           id: string;
           tournament_id: string;
           name: string;
+          seed: number | null;
+          status: TeamStatus;
+          captain_player_id: string | null;
           created_at: string;
         };
         Insert: {
           id?: string;
           tournament_id: string;
           name: string;
+          seed?: number | null;
+          status?: TeamStatus;
+          captain_player_id?: string | null;
           created_at?: string;
         };
         Update: {
           id?: string;
           tournament_id?: string;
           name?: string;
+          seed?: number | null;
+          status?: TeamStatus;
+          captain_player_id?: string | null;
           created_at?: string;
         };
       };
@@ -177,6 +188,7 @@ export interface Database {
           tournament_id: string;
           user_id: string | null;
           team_id: string | null;
+          team_role: TeamRole | null;
           name: string;
           rating: number | null;
           club: string | null;
@@ -191,6 +203,7 @@ export interface Database {
           tournament_id: string;
           user_id?: string | null;
           team_id?: string | null;
+          team_role?: TeamRole | null;
           name: string;
           rating?: number | null;
           club?: string | null;
@@ -205,6 +218,7 @@ export interface Database {
           tournament_id?: string;
           user_id?: string | null;
           team_id?: string | null;
+          team_role?: TeamRole | null;
           name?: string;
           rating?: number | null;
           club?: string | null;
