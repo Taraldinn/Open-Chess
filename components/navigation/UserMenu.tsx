@@ -24,6 +24,7 @@ import { cn } from '@/lib/utils';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
+import { getDevBypassUser, isDevAuthBypassEnabled } from '@/lib/supabase/dev-bypass';
 import type { User } from '@supabase/supabase-js';
 
 export function UserMenu() {
@@ -36,7 +37,7 @@ export function UserMenu() {
 
     // Check active session
     supabase.auth.getUser().then(({ data: { user } }) => {
-      setUser(user);
+      setUser(user ?? (isDevAuthBypassEnabled() ? getDevBypassUser() : null));
       setLoading(false);
     });
 
@@ -44,7 +45,7 @@ export function UserMenu() {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUser(session?.user ?? null);
+      setUser(session?.user ?? (isDevAuthBypassEnabled() ? getDevBypassUser() : null));
       setLoading(false);
     });
 

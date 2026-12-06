@@ -1,5 +1,6 @@
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
+import { isDevAuthBypassEnabled } from '@/lib/supabase/dev-bypass';
 import type { Database } from '@/types/database';
 
 export async function updateSession(request: NextRequest) {
@@ -58,7 +59,7 @@ export async function updateSession(request: NextRequest) {
     pathname.startsWith('/t/new') ||
     /\/manage(\/|$)/.test(pathname);
 
-  if (isProtectedPath && !user) {
+  if (isProtectedPath && !user && !isDevAuthBypassEnabled()) {
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = '/login';
     redirectUrl.searchParams.set('next', pathname);

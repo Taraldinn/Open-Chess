@@ -137,3 +137,21 @@ describe('GET /auth/callback', () => {
     );
   });
 });
+
+describe('dev auth bypass', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('is enabled only in development when DEV_BYPASS_AUTH is true', async () => {
+    const { isDevAuthBypassEnabled, getDevBypassUser } = await import('@/lib/supabase/dev-bypass');
+
+    vi.stubEnv('NODE_ENV', 'development');
+    vi.stubEnv('DEV_BYPASS_AUTH', 'true');
+    expect(isDevAuthBypassEnabled()).toBe(true);
+    expect(getDevBypassUser().email).toBe('kferdoush617@gmail.com');
+
+    vi.stubEnv('NODE_ENV', 'production');
+    expect(isDevAuthBypassEnabled()).toBe(false);
+  });
+});
