@@ -1,7 +1,16 @@
 'use client';
 
 import { Suspense, useEffect, useState } from 'react';
-import { AlertCircleIcon, ArrowLeftIcon, Loader2Icon, MailIcon } from 'lucide-react';
+import {
+  AlertCircleIcon,
+  ArrowLeftIcon,
+  EyeIcon,
+  EyeOffIcon,
+  KeyRoundIcon,
+  Loader2Icon,
+  LockIcon,
+  MailIcon,
+} from 'lucide-react';
 import { BrandMark } from '@/components/icons/brand-mark';
 import { GoogleIcon } from '@/components/icons/google-icon';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -10,12 +19,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
-import { ShimmerButton } from '@/components/ui/shimmer-button';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { notify } from '@/lib/notify';
 import { createClient } from '@/lib/supabase/client';
 import { getAuthCallbackUrl } from '@/lib/utils/url';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 
 function getAuthErrorMessage(errorCode: string | null, errorDescription: string | null): string | null {
   if (!errorCode && !errorDescription) return null;
@@ -27,27 +36,37 @@ function getAuthErrorMessage(errorCode: string | null, errorDescription: string 
     return 'Sign-in was cancelled. You can try again whenever you are ready.';
   }
   if (errorCode === 'otp_expired') {
-    return 'This magic link has expired or was already used. Please request a new one.';
+    return 'This magic link or code has expired or was already used. Please request a new one.';
   }
   if (errorDescription) {
     return errorDescription;
   }
   if (errorCode === 'oauth_failed') {
-    return 'Google sign-in could not be completed. Please try again or use an email magic link.';
+    return 'Google sign-in could not be completed. Please try again or sign in with email below.';
   }
   return 'Authentication failed. Please try again.';
 }
 
 function LoginForm() {
+  const router = useRouter();
   const searchParams = useSearchParams();
-  const next = searchParams.get('next') || '/dashboard';
+  const rawNext = searchParams.get('next') || '/dashboard';
+  const next = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/dashboard';
   const errorParam = searchParams.get('error');
   const errorDescriptionParam = searchParams.get('error_description');
 
   const [email, setEmail] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [isSignUp, setIsSignUp] = useState(false);
+  const [passwordLoading, setPasswordLoading] = useState(false);
+
+  const [otpCode, setOtpCode] = useState('');
+  const [otpLoading, setOtpLoading] = useState(false);
+  const [otpSent, setOtpSent] = useState(false);
+  const [verifyingOtp, setVerifyingOtp] = useState(false);
+
   const [googleLoading, setGoogleLoading] = useState(false);
-  const [magicLinkSent, setMagicLinkSent] = useState(false);
   const [hashError, setHashError] = useState<{ code: string | null; description: string | null }>({
     code: null,
     description: null,
@@ -68,11 +87,74 @@ function LoginForm() {
     errorDescriptionParam || hashError.description
   );
 
-  const sendMagicLink = async () => {
+  const anyLoading = passwordLoading || otpLoading || verifyingOtp || googleLoading;
+
+  const handlePasswordAuth = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !password) return;
+
+    setPasswordLoading(true);
+    const supabase = createClient();
+
+    if (isSignUp) {
+      const { data, error } = await supabase.auth.signUp({
+        email: trimmedEmail,
+        password,
+        options: {
+          emailRedirectTo: getAuthCallbackUrl(next),
+        },
+      });
+      setPasswordLoading(false);
+
+      if (error) {
+        notify({
+          title: 'Sign Up Failed',
+          message: error.message,
+          color: 'red',
+        });
+        return;
+      }
+
+      if (data.session) {
+        router.push(next);
+        router.refresh();
+        return;
+      }
+
+      notify({
+        title: 'Confirm Your Email',
+        message: `Confirmation link sent to ${trimmedEmail}. Please verify your email to sign in.`,
+        color: 'green',
+      });
+      setIsSignUp(false);
+      return;
+    }
+
+    const { error } = await supabase.auth.signInWithPassword({
+      email: trimmedEmail,
+      password,
+    });
+    setPasswordLoading(false);
+
+    if (error) {
+      notify({
+        title: 'Sign In Failed',
+        message: error.message,
+        color: 'red',
+      });
+      return;
+    }
+
+    router.push(next);
+    router.refresh();
+  };
+
+  const sendOtpOrMagicLink = async () => {
     const trimmedEmail = email.trim();
     if (!trimmedEmail) return;
 
-    setLoading(true);
+    setOtpLoading(true);
     const supabase = createClient();
     const { error } = await supabase.auth.signInWithOtp({
       email: trimmedEmail,
@@ -81,26 +163,54 @@ function LoginForm() {
       },
     });
 
-    setLoading(false);
+    setOtpLoading(false);
     if (error) {
       notify({
-        title: 'Sign In Failed',
+        title: 'Send Failed',
         message: error.message,
         color: 'red',
       });
     } else {
-      setMagicLinkSent(true);
+      setOtpSent(true);
       notify({
         title: 'Check Your Email',
-        message: `Magic sign-in link sent to ${trimmedEmail}`,
+        message: `Sign-in code and magic link sent to ${trimmedEmail}`,
         color: 'green',
       });
     }
   };
 
-  const handleMagicLink = async (e: React.FormEvent) => {
+  const handleOtpSend = async (e: React.FormEvent) => {
     e.preventDefault();
-    await sendMagicLink();
+    await sendOtpOrMagicLink();
+  };
+
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmedEmail = email.trim();
+    const trimmedToken = otpCode.trim();
+    if (!trimmedEmail || !trimmedToken) return;
+
+    setVerifyingOtp(true);
+    const supabase = createClient();
+    const { error } = await supabase.auth.verifyOtp({
+      email: trimmedEmail,
+      token: trimmedToken,
+      type: 'email',
+    });
+    setVerifyingOtp(false);
+
+    if (error) {
+      notify({
+        title: 'Verification Failed',
+        message: error.message,
+        color: 'red',
+      });
+      return;
+    }
+
+    router.push(next);
+    router.refresh();
   };
 
   const handleGoogleSignIn = async () => {
@@ -140,75 +250,181 @@ function LoginForm() {
           </Alert>
         )}
 
-        {magicLinkSent ? (
-          <div className="flex flex-col items-center gap-3 text-center">
-            <p className="font-semibold">Magic link sent</p>
-            <p className="text-sm text-muted-foreground">
-              Check your inbox (and spam folder) at{' '}
-              <strong className="text-foreground">{email.trim()}</strong> to sign in instantly.
-            </p>
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              <Button variant="outline" onClick={sendMagicLink} disabled={loading}>
-                {loading && <Loader2Icon className="animate-spin" />}
-                Resend link
-              </Button>
-              <Button variant="ghost" onClick={() => setMagicLinkSent(false)} disabled={loading}>
-                Back to sign in
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <form onSubmit={handleMagicLink} className="flex flex-col gap-4">
-            <Button
-              type="button"
-              variant="outline"
-              size="lg"
-              onClick={handleGoogleSignIn}
-              disabled={googleLoading || loading}
-            >
-              {googleLoading ? (
-                <Loader2Icon className="animate-spin" />
-              ) : (
-                <GoogleIcon className="size-4" />
-              )}
-              Continue with Google
-            </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="lg"
+          onClick={handleGoogleSignIn}
+          disabled={anyLoading}
+        >
+          {googleLoading ? (
+            <Loader2Icon className="animate-spin" />
+          ) : (
+            <GoogleIcon className="size-4" />
+          )}
+          Continue with Google
+        </Button>
 
-            <div className="flex items-center gap-3 text-xs text-muted-foreground">
-              <Separator className="flex-1" />
-              Or with email magic link
-              <Separator className="flex-1" />
-            </div>
+        <div className="flex items-center gap-3 text-xs text-muted-foreground">
+          <Separator className="flex-1" />
+          Or continue with email
+          <Separator className="flex-1" />
+        </div>
 
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="email">Email address</Label>
-              <div className="relative">
-                <MailIcon className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  id="email"
-                  type="email"
-                  required
-                  placeholder="arbiter@chessclub.org"
-                  className="pl-8"
-                  value={email}
-                  onChange={(e) => setEmail(e.currentTarget.value)}
-                />
+        <Tabs defaultValue="password" className="w-full">
+          <TabsList className="grid w-full grid-cols-2">
+            <TabsTrigger value="password">Password</TabsTrigger>
+            <TabsTrigger value="otp">Email OTP</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="password" className="pt-3">
+            <form onSubmit={handlePasswordAuth} className="flex flex-col gap-4">
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="email-password">Email address</Label>
+                <div className="relative">
+                  <MailIcon className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    id="email-password"
+                    type="email"
+                    required
+                    autoComplete="email"
+                    placeholder="arbiter@chessclub.org"
+                    className="pl-8"
+                    value={email}
+                    onChange={(e) => setEmail(e.currentTarget.value)}
+                  />
+                </div>
               </div>
-            </div>
 
-            <ShimmerButton
-              type="submit"
-              disabled={loading || googleLoading}
-              background="var(--primary)"
-              shimmerColor="#ffffff"
-              borderRadius="10px"
-              className="h-10 w-full gap-2 px-5 py-2 text-sm font-semibold shadow-sm disabled:pointer-events-none disabled:opacity-50"
-            >
-              {loading && <Loader2Icon className="size-4 animate-spin" />}
-              Send magic link
-            </ShimmerButton>
-          </form>
-        )}
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="password">Password</Label>
+                <div className="relative">
+                  <LockIcon className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    id="password"
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    minLength={6}
+                    autoComplete={isSignUp ? 'new-password' : 'current-password'}
+                    placeholder={isSignUp ? 'At least 6 characters' : 'Enter your password'}
+                    className="pl-8 pr-9"
+                    value={password}
+                    onChange={(e) => setPassword(e.currentTarget.value)}
+                  />
+                  <button
+                    type="button"
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                  >
+                    {showPassword ? <EyeOffIcon className="size-4" /> : <EyeIcon className="size-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <Button type="submit" size="lg" disabled={anyLoading}>
+                {passwordLoading && <Loader2Icon className="animate-spin" />}
+                {isSignUp ? 'Create account' : 'Sign in'}
+              </Button>
+
+              <p className="text-center text-xs text-muted-foreground">
+                {isSignUp ? 'Already have an account?' : "Don't have an account?"}{' '}
+                <button
+                  type="button"
+                  onClick={() => setIsSignUp((prev) => !prev)}
+                  className="font-medium text-foreground underline underline-offset-4 hover:opacity-80"
+                >
+                  {isSignUp ? 'Sign in' : 'Create one'}
+                </button>
+              </p>
+            </form>
+          </TabsContent>
+
+          <TabsContent value="otp" className="pt-3">
+            {otpSent ? (
+              <form onSubmit={handleVerifyOtp} className="flex flex-col gap-4">
+                <p className="text-center text-sm text-muted-foreground">
+                  Check your inbox (and spam folder) at{' '}
+                  <strong className="text-foreground">{email.trim()}</strong>. Enter the 6-digit
+                  code below or click the magic link.
+                </p>
+
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="otp-code">6-digit verification code</Label>
+                  <div className="relative">
+                    <KeyRoundIcon className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      id="otp-code"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      required
+                      maxLength={8}
+                      placeholder="123456"
+                      className="pl-8 tracking-widest"
+                      value={otpCode}
+                      onChange={(e) => setOtpCode(e.currentTarget.value.replace(/\s+/g, ''))}
+                    />
+                  </div>
+                </div>
+
+                <Button type="submit" size="lg" disabled={anyLoading}>
+                  {verifyingOtp && <Loader2Icon className="animate-spin" />}
+                  Verify code & sign in
+                </Button>
+
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={sendOtpOrMagicLink}
+                    disabled={anyLoading}
+                  >
+                    {otpLoading && <Loader2Icon className="animate-spin" />}
+                    Resend code
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setOtpSent(false);
+                      setOtpCode('');
+                    }}
+                    disabled={anyLoading}
+                  >
+                    Change email
+                  </Button>
+                </div>
+              </form>
+            ) : (
+              <form onSubmit={handleOtpSend} className="flex flex-col gap-4">
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="email-otp">Email address</Label>
+                  <div className="relative">
+                    <MailIcon className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      id="email-otp"
+                      type="email"
+                      required
+                      autoComplete="email"
+                      placeholder="arbiter@chessclub.org"
+                      className="pl-8"
+                      value={email}
+                      onChange={(e) => setEmail(e.currentTarget.value)}
+                    />
+                  </div>
+                </div>
+
+                <Button type="submit" size="lg" disabled={anyLoading}>
+                  {otpLoading && <Loader2Icon className="animate-spin" />}
+                  Send OTP code / magic link
+                </Button>
+              </form>
+            )}
+          </TabsContent>
+        </Tabs>
       </CardContent>
     </Card>
   );
