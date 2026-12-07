@@ -1,8 +1,11 @@
 import Link from 'next/link';
 import { CalendarIcon, ExternalLinkIcon, PlusIcon, RadioIcon, ShieldCheckIcon, TimerIcon, TrophyIcon } from 'lucide-react';
+import { AnimatedCircularProgressBar } from '@/components/ui/animated-circular-progress-bar';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
+import { BlurFade } from '@/components/ui/blur-fade';
 import { Card } from '@/components/ui/card';
+import { MagicCard } from '@/components/ui/magic-card';
 import { MagicHoverLink, MagicShimmerLink } from '@/components/ui/magic-link-button';
 import { ShineBorder } from '@/components/ui/shine-border';
 import {
@@ -78,8 +81,11 @@ export default async function DashboardPage() {
                 </h2>
               </div>
               <div className="grid gap-4 md:grid-cols-2">
-                {liveTournaments.map((t) => (
-                  <div key={t.id} className="relative overflow-hidden rounded-xl border bg-card p-5">
+                {liveTournaments.map((t, idx) => {
+                  const pct = t.total_rounds > 0 ? Math.round((t.current_round / t.total_rounds) * 100) : 0;
+                  return (
+                  <BlurFade key={t.id} delay={0.04 * idx}>
+                  <MagicCard className="relative overflow-hidden rounded-xl border bg-card p-5">
                     {t.status === 'running' && (
                       <ShineBorder
                         borderWidth={1.5}
@@ -93,13 +99,21 @@ export default async function DashboardPage() {
                         <Badge variant="outline" className="capitalize">
                           {t.format.replace(/_/g, ' ')}
                         </Badge>
+                        {t.userRole && t.userRole !== 'owner' && (
+                          <Badge variant="secondary" className="gap-1 text-[11px]">
+                            <ShieldCheckIcon className="size-3" />
+                            Co-Arbiter
+                          </Badge>
+                        )}
                       </div>
-                      {t.userRole && t.userRole !== 'owner' && (
-                        <Badge variant="secondary" className="gap-1 text-[11px]">
-                          <ShieldCheckIcon className="size-3" />
-                          Co-Arbiter
-                        </Badge>
-                      )}
+                      <AnimatedCircularProgressBar
+                        max={100}
+                        min={0}
+                        value={pct}
+                        gaugePrimaryColor="var(--color-primary)"
+                        gaugeSecondaryColor="var(--color-muted)"
+                        className="size-11 text-[11px]"
+                      />
                     </div>
 
                     <h3 className="text-lg font-bold tracking-tight">{t.name}</h3>
@@ -140,8 +154,10 @@ export default async function DashboardPage() {
                         <ExternalLinkIcon />
                       </Link>
                     </div>
-                  </div>
-                ))}
+                  </MagicCard>
+                  </BlurFade>
+                  );
+                })}
               </div>
             </section>
           )}

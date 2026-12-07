@@ -43,19 +43,24 @@ export class RoundRobinEngine implements FormatEngine {
 
   generateRound(ctx: PairingContext): PairingResult {
     const { roundNumber, players } = ctx;
-    const activePlayers = [...players]
-      .filter((p) => p.status === 'active')
-      .sort((a, b) => (a.seed ?? 9999) - (b.seed ?? 9999));
+    const isPlayerActive = (p: PlayerInfo) =>
+      p.status === 'active' &&
+      (p.withdrawnAfterRound === null || p.withdrawnAfterRound === undefined || p.withdrawnAfterRound >= roundNumber);
 
-    const n = activePlayers.length;
-    if (n < 2) {
+    const activeCount = players.filter(isPlayerActive).length;
+    if (activeCount < 2) {
       return { boards: [], warnings: ['At least 2 active players required.'] };
     }
+
+    // Keep all players in their original Berger table slots so mid-tournament withdrawals
+    // do not shift the rotation for remaining players.
+    const seededPlayers = [...players].sort((a, b) => (a.seed ?? 9999) - (b.seed ?? 9999));
+    const n = seededPlayers.length;
 
     // Berger tables circle method
     // If odd, add a dummy "ghost" player for the bye
     const isOdd = n % 2 !== 0;
-    const list: (PlayerInfo | null)[] = [...activePlayers];
+    const list: (PlayerInfo | null)[] = [...seededPlayers];
     if (isOdd) {
       list.push(null); // Ghost for bye
     }
@@ -67,14 +72,8 @@ export class RoundRobinEngine implements FormatEngine {
     const isSecondCycle = this.isDouble && roundNumber > singleRounds;
     const cycleRound = (roundNumber - 1) % singleRounds;
 
-    // Circle method: list[0] is fixed, rotate others by cycleRound
+    // Standard circle method array: list[0] is fixed, rotate others by cycleRound
     const rotating = list.slice(1);
-    const rotated = [
-      rotating[(rotating.length - (cycleRound % rotating.length)) % rotating.length],
-      ...rotating.slice(0, rotating.length - (cycleRound % rotating.length)),
-      ...rotating.slice(rotating.length - (cycleRound % rotating.length) + 1),
-    ];
-    // Standard circle method array:
     const circle: (PlayerInfo | null)[] = [list[0]];
     for (let i = 0; i < rotating.length; i++) {
       const idx = (i - cycleRound + rotating.length * 100) % rotating.length;
@@ -90,24 +89,32 @@ export class RoundRobinEngine implements FormatEngine {
       const p1 = circle[i];
       const p2 = circle[totalParticipants - 1 - i];
 
-      if (!p1 || !p2) {
-        // One is the dummy bye player
-        const realPlayer = p1 || p2;
-        if (realPlayer) {
-          byePlayerId = realPlayer.id;
-          boards.push({
-            board: 0, // renumbered later
-            whiteId: realPlayer.id,
-            blackId: null,
-            isBye: true,
-          });
-        }
+      const p1Active = p1 !== null && isPlayerActive(p1);
+      const p2Active = p2 !== null && isPlayerActive(p2);
+
+      if (!p1Active && !p2Active) {
         continue;
       }
 
-      // Alternate colors: in round r, alternate who gets white
-      let whitePlayer = (i + cycleRound) % 2 === 0 ? p1 : p2;
-      let blackPlayer = whitePlayer.id === p1.id ? p2 : p1;
+      if (!p1Active || !p2Active) {
+        // One side is a ghost or withdrawn player -> active player gets a bye
+        const realPlayer = p1Active ? p1! : p2!;
+        if (!byePlayerId) byePlayerId = realPlayer.id;
+        boards.push({
+          board: 0, // renumbered later
+          whiteId: realPlayer.id,
+          blackId: null,
+          isBye: true,
+        });
+        continue;
+      }
+
+      // Standard Berger color alternation:
+      // Board 0 (fixed player list[0]) alternates White/Black each round;
+      // remaining boards alternate by board index i rather than shifting by cycleRound.
+      const p1IsWhite = i === 0 ? cycleRound % 2 === 0 : i % 2 !== 0;
+      let whitePlayer = p1IsWhite ? p1! : p2!;
+      let blackPlayer = p1IsWhite ? p2! : p1!;
 
       // In second cycle of double round robin, reverse colors
       if (isSecondCycle) {
@@ -121,7 +128,7 @@ export class RoundRobinEngine implements FormatEngine {
       });
     }
 
-    // Sort regular boards first, bye board at the end
+    // Sort regular boards first, bye boards at the end
     const regularBoards = boards.filter((b) => !b.isBye);
     const byeBoards = boards.filter((b) => b.isBye);
 
@@ -129,10 +136,10 @@ export class RoundRobinEngine implements FormatEngine {
       b.board = idx + 1;
     });
 
-    if (byeBoards.length > 0) {
-      byeBoards[0].board = regularBoards.length + 1;
-      regularBoards.push(byeBoards[0]);
-    }
+    byeBoards.forEach((b) => {
+      b.board = regularBoards.length + 1;
+      regularBoards.push(b);
+    });
 
     return {
       boards: regularBoards,

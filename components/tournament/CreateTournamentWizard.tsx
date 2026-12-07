@@ -167,10 +167,17 @@ export function CreateTournamentWizard() {
   const tieBreakItems = [
     { value: 'buchholz', label: 'Buchholz (Sum of opponents scores)' },
     { value: 'buchholz_cut1', label: 'Buchholz Cut-1 (Lowest score dropped)' },
+    { value: 'buchholz_cut2', label: 'Buchholz Cut-2 (Two lowest scores dropped)' },
     { value: 'median_buchholz', label: 'Median Buchholz (Highest and lowest dropped)' },
     { value: 'sonneborn_berger', label: 'Sonneborn-Berger' },
-    { value: 'wins', label: 'Most Total Wins' },
     { value: 'direct_encounter', label: 'Direct Encounter (Head-to-head)' },
+    { value: 'wins', label: 'Most Total Wins' },
+    { value: 'progressive', label: 'Progressive Score (Cumulative)' },
+    { value: 'koya', label: 'Koya System (Score vs 50%+ opponents)' },
+    { value: 'games_with_black', label: 'Games Played with Black' },
+    { value: 'aroc', label: 'Average Rating of Opponents (AROC)' },
+    { value: 'aroc_cut1', label: 'AROC Cut-1 (Lowest opponent rating dropped)' },
+    { value: 'performance_rating', label: 'Performance Rating (TPR)' },
   ];
 
   const steps = [

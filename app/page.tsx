@@ -1,8 +1,26 @@
+import { AnimatedShinyText } from '@/components/ui/animated-shiny-text';
+import { BlurFade } from '@/components/ui/blur-fade';
 import { GridPattern } from '@/components/ui/grid-pattern';
+import { Marquee } from '@/components/ui/marquee';
 import { BentoShowcase } from '@/components/landing/BentoShowcase';
 import { LiveBoardPreview } from '@/components/landing/LiveBoardPreview';
 import { MagicHeroActions } from '@/components/landing/MagicHeroActions';
 import { cn } from '@/lib/utils';
+
+const CAPABILITY_PILLS = [
+  'Dutch & Seeded Swiss',
+  'Team Swiss (4+2)',
+  'Berger Round Robin',
+  'Double Elimination',
+  'Scheveningen',
+  'Arena Streak',
+  '13 FIDE Tiebreaks',
+  'FIDE TRF16 Export',
+  'PGN Skeleton Export',
+  'Live TV Wall Display',
+  'Live Elo ΔR Estimator',
+  'Arbiter-Verified Results',
+];
 
 export default function HomePage() {
   return (
@@ -29,10 +47,11 @@ export default function HomePage() {
         />
 
         <div className="relative mx-auto grid w-full max-w-6xl items-center gap-8 px-4 py-10 sm:py-14 lg:grid-cols-[1.05fr_1fr] lg:gap-12 lg:py-16">
-          <div className="flex flex-col items-start gap-5">
-            <div className="inline-flex items-center gap-2 rounded-md border bg-background px-2.5 py-1 text-xs font-medium text-foreground">
-              <span className="size-2 rounded-[2px] bg-primary" aria-hidden="true" />
-              Swiss · Team Swiss · Round Robin · Knockout
+          <BlurFade delay={0.05} className="flex flex-col items-start gap-5">
+            <div className="inline-flex items-center gap-2 rounded-full border bg-background/80 px-3 py-1 backdrop-blur-xs">
+              <AnimatedShinyText className="text-xs font-medium">
+                Swiss · Team Swiss · Round Robin · Double Elim · Arena
+              </AnimatedShinyText>
             </div>
 
             <h1 className="max-w-xl text-balance text-3xl font-bold tracking-tight sm:text-5xl sm:leading-[1.08]">
@@ -50,21 +69,37 @@ export default function HomePage() {
             <dl className="mt-2 grid w-full max-w-lg grid-cols-1 gap-3 border-t pt-5 text-left sm:grid-cols-3 sm:gap-4">
               <div>
                 <dt className="text-xs text-muted-foreground">Pairing engine</dt>
-                <dd className="text-sm font-semibold">Edmonds-Blossom</dd>
+                <dd className="text-sm font-semibold">7 Formats · FIDE</dd>
               </div>
               <div>
                 <dt className="text-xs text-muted-foreground">Tie-breaks</dt>
-                <dd className="text-sm font-semibold">Buchholz · S-B · DE</dd>
+                <dd className="text-sm font-semibold">13 FIDE Systems</dd>
               </div>
               <div>
-                <dt className="text-xs text-muted-foreground">Spectators</dt>
-                <dd className="text-sm font-semibold">Live URL &amp; QR</dd>
+                <dt className="text-xs text-muted-foreground">Exports &amp; Hall</dt>
+                <dd className="text-sm font-semibold">TRF16 · PGN · TV</dd>
               </div>
             </dl>
-          </div>
+          </BlurFade>
 
-          <LiveBoardPreview />
+          <BlurFade delay={0.15}>
+            <LiveBoardPreview />
+          </BlurFade>
         </div>
+      </div>
+
+      {/* Capability Marquee */}
+      <div className="border-b bg-muted/20 py-3">
+        <Marquee pauseOnHover className="[--duration:35s]">
+          {CAPABILITY_PILLS.map((label) => (
+            <span
+              key={label}
+              className="mx-1.5 inline-flex items-center rounded-md border bg-card px-3 py-1 text-xs font-medium text-muted-foreground"
+            >
+              {label}
+            </span>
+          ))}
+        </Marquee>
       </div>
 
       {/* Asymmetric Live Stream + Format Specification */}

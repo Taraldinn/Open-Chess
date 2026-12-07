@@ -1,7 +1,7 @@
 'use server';
 
 import { createClient } from '@/lib/supabase/server';
-import { getFormatEngine, PairingContext, PastGame, PlayerInfo } from '@/lib/formats';
+import { getFormatEngine, PairingContext, PastGame, PlayerInfo, TeamInfo } from '@/lib/formats';
 import type { GameResult, RoundStatus, TournamentStatus } from '@/types/database';
 import { assertTournamentAdmin } from './authGuards';
 
@@ -43,6 +43,21 @@ export async function startTournamentAction(
     seed: p.seed,
     status: p.status,
     checkedIn: Boolean(p.checked_in || checkedInIds.has(p.id)),
+    teamId: p.team_id,
+    teamRole: p.team_role,
+  }));
+
+  const { data: rawTeams } = await supabase
+    .from('teams')
+    .select('id, name, seed, status')
+    .eq('tournament_id', tournamentId)
+    .order('seed', { ascending: true });
+
+  const teamInfos: TeamInfo[] = ((rawTeams as any[]) || []).map((tm) => ({
+    id: tm.id,
+    name: tm.name,
+    seed: tm.seed,
+    status: tm.status || 'active',
   }));
 
   const method = options?.pairingMethod || t.settings?.roundPairingMethods?.['1'] || t.format;
@@ -56,6 +71,7 @@ export async function startTournamentAction(
     settings: t.settings,
     pairingMethod: method,
     onlyCheckedIn: options?.onlyCheckedIn ?? t.settings?.requireCheckIn,
+    teams: teamInfos,
   };
 
   const pairingResult = engine.generateRound(pairingCtx);
@@ -207,6 +223,21 @@ export async function generateNextRoundAction(
     status: p.status,
     checkedIn: Boolean(p.checked_in || checkedInIds.has(p.id)),
     withdrawnAfterRound: p.withdrawn_after_round,
+    teamId: p.team_id,
+    teamRole: p.team_role,
+  }));
+
+  const { data: rawTeams } = await supabase
+    .from('teams')
+    .select('id, name, seed, status')
+    .eq('tournament_id', tournamentId)
+    .order('seed', { ascending: true });
+
+  const teamInfos: TeamInfo[] = ((rawTeams as any[]) || []).map((tm) => ({
+    id: tm.id,
+    name: tm.name,
+    seed: tm.seed,
+    status: tm.status || 'active',
   }));
 
   const pastGames: PastGame[] = ((rawGames as any[]) || []).map((g: any) => ({
@@ -233,6 +264,7 @@ export async function generateNextRoundAction(
     settings: t.settings,
     pairingMethod: method,
     onlyCheckedIn: t.settings?.requireCheckIn,
+    teams: teamInfos,
   };
 
   const pairingResult = engine.generateRound(pairingCtx);
@@ -425,6 +457,21 @@ export async function redoDrawAction(
     status: p.status,
     checkedIn: Boolean(p.checked_in || checkedInIds.has(p.id)),
     withdrawnAfterRound: p.withdrawn_after_round,
+    teamId: p.team_id,
+    teamRole: p.team_role,
+  }));
+
+  const { data: rawTeams } = await supabase
+    .from('teams')
+    .select('id, name, seed, status')
+    .eq('tournament_id', tournamentId)
+    .order('seed', { ascending: true });
+
+  const teamInfos: TeamInfo[] = ((rawTeams as any[]) || []).map((tm) => ({
+    id: tm.id,
+    name: tm.name,
+    seed: tm.seed,
+    status: tm.status || 'active',
   }));
 
   const pastGames: PastGame[] = ((rawGames as any[]) || []).map((g: any) => ({
@@ -451,6 +498,7 @@ export async function redoDrawAction(
     settings: t.settings,
     pairingMethod: method,
     onlyCheckedIn: t.settings?.requireCheckIn,
+    teams: teamInfos,
   };
 
   const pairingResult = engine.generateRound(pairingCtx);
@@ -531,4 +579,164 @@ export async function setGameResultAction(gameId: string, result: GameResult) {
 
   if (error) throw new Error(error.message);
   return { success: true };
+}
+
+export async function flipBoardColorsAction(gameId: string) {
+  const supabase = (await createClient()) as any;
+  const { data: game, error: fetchErr } = await supabase
+    .from('games')
+    .select('id, tournament_id, white_id, black_id')
+    .eq('id', gameId)
+    .single();
+
+  if (fetchErr || !game) throw new Error('Game not found');
+  await assertTournamentAdmin(game.tournament_id);
+
+  if (!game.white_id || !game.black_id) {
+    throw new Error('Cannot flip colors on a bye board.');
+  }
+
+  const { error } = await supabase
+    .from('games')
+    .update({ white_id: game.black_id, black_id: game.white_id } as any)
+    .eq('id', gameId);
+
+  if (error) throw new Error(error.message);
+  return { success: true };
+}
+
+export async function swapBoardPlayersAction(
+  gameAId: string,
+  sideA: 'white' | 'black',
+  gameBId: string,
+  sideB: 'white' | 'black'
+) {
+  const supabase = (await createClient()) as any;
+  const { data: games, error: fetchErr } = await supabase
+    .from('games')
+    .select('id, tournament_id, round_id, white_id, black_id')
+    .in('id', [gameAId, gameBId]);
+
+  if (fetchErr || !games || games.length !== 2) {
+    throw new Error('Both boards must exist to swap players.');
+  }
+
+  const gA = games.find((g: any) => g.id === gameAId);
+  const gB = games.find((g: any) => g.id === gameBId);
+  if (!gA || !gB || gA.round_id !== gB.round_id) {
+    throw new Error('Swapped boards must belong to the same round.');
+  }
+
+  await assertTournamentAdmin(gA.tournament_id);
+
+  const colA = sideA === 'white' ? 'white_id' : 'black_id';
+  const colB = sideB === 'white' ? 'white_id' : 'black_id';
+  const playerA = gA[colA];
+  const playerB = gB[colB];
+
+  const { error: errA } = await supabase
+    .from('games')
+    .update({ [colA]: playerB } as any)
+    .eq('id', gameAId);
+  if (errA) throw new Error(errA.message);
+
+  const { error: errB } = await supabase
+    .from('games')
+    .update({ [colB]: playerA } as any)
+    .eq('id', gameBId);
+  if (errB) throw new Error(errB.message);
+
+  return { success: true };
+}
+
+export async function submitPlayerResultReportAction(
+  tournamentId: string,
+  gameId: string,
+  result: 'white_win' | 'draw' | 'black_win'
+) {
+  if (result !== 'white_win' && result !== 'draw' && result !== 'black_win') {
+    throw new Error('Invalid result.');
+  }
+
+  const supabase = (await createClient()) as any;
+  const { data: game, error: gErr } = await supabase
+    .from('games')
+    .select('id, tournament_id, result, rounds!inner(status)')
+    .eq('id', gameId)
+    .eq('tournament_id', tournamentId)
+    .single();
+
+  if (gErr || !game) throw new Error('Game not found.');
+  if (game.rounds?.status !== 'published') {
+    throw new Error('Results can only be reported for published rounds.');
+  }
+  if (game.result !== 'unplayed') {
+    throw new Error('This board already has an official result.');
+  }
+
+  const { data: t, error: tErr } = await supabase
+    .from('tournaments')
+    .select('settings')
+    .eq('id', tournamentId)
+    .single();
+  if (tErr || !t) throw new Error('Tournament not found.');
+
+  const settings = (t.settings || {}) as Record<string, any>;
+  const pendingResultReports = {
+    ...(settings.pendingResultReports || {}),
+    [gameId]: {
+      gameId,
+      result,
+      reportedAt: new Date().toISOString(),
+    },
+  };
+
+  const { error: updErr } = await supabase
+    .from('tournaments')
+    .update({ settings: { ...settings, pendingResultReports } } as any)
+    .eq('id', tournamentId);
+
+  if (updErr) throw new Error(updErr.message);
+  return { success: true };
+}
+
+export async function resolvePlayerResultReportAction(
+  tournamentId: string,
+  gameId: string,
+  decision: 'approve' | 'dismiss'
+) {
+  await assertTournamentAdmin(tournamentId);
+  const supabase = (await createClient()) as any;
+
+  const { data: t, error: tErr } = await supabase
+    .from('tournaments')
+    .select('settings')
+    .eq('id', tournamentId)
+    .single();
+  if (tErr || !t) throw new Error('Tournament not found.');
+
+  const settings = (t.settings || {}) as Record<string, any>;
+  const pendingResultReports = { ...(settings.pendingResultReports || {}) };
+  const report = pendingResultReports[gameId];
+
+  if (decision === 'approve' && report?.result) {
+    const { error: gErr } = await supabase
+      .from('games')
+      .update({
+        result: report.result,
+        played_at: new Date().toISOString(),
+      } as any)
+      .eq('id', gameId)
+      .eq('tournament_id', tournamentId);
+    if (gErr) throw new Error(gErr.message);
+  }
+
+  delete pendingResultReports[gameId];
+  const { error: updErr } = await supabase
+    .from('tournaments')
+    .update({ settings: { ...settings, pendingResultReports } } as any)
+    .eq('id', tournamentId);
+  if (updErr) throw new Error(updErr.message);
+
+  return { success: true, approvedResult: decision === 'approve' ? report?.result : null };
 }

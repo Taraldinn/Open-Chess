@@ -28,14 +28,22 @@ export const createTournamentSchema = z.object({
         z.enum([
           'buchholz',
           'buchholz_cut1',
+          'buchholz_cut2',
           'median_buchholz',
           'sonneborn_berger',
           'wins',
           'direct_encounter',
+          'progressive',
+          'koya',
+          'games_with_black',
+          'aroc',
+          'aroc_cut1',
+          'performance_rating',
         ])
       )
       .default(['buchholz', 'sonneborn_berger', 'wins']),
     allowLateEntry: z.boolean().default(true),
+    accelerated: z.boolean().default(false).optional(),
     registrationToken: z.string().optional(),
     registrationOpen: z.boolean().default(true).optional(),
     requireCheckIn: z.boolean().default(false).optional(),

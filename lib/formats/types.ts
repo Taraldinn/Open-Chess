@@ -1,6 +1,13 @@
-import type { GameResult, PlayerStatus, TournamentFormat, TournamentSettings } from '@/types/database';
+import type { GameResult, PlayerStatus, TeamRole, TeamStatus, TournamentFormat, TournamentSettings } from '@/types/database';
 
-export type { GameResult, PlayerStatus, TournamentFormat, TournamentSettings };
+export type { GameResult, PlayerStatus, TeamRole, TeamStatus, TournamentFormat, TournamentSettings };
+
+export interface TeamInfo {
+  id: string;
+  name: string;
+  seed?: number | null;
+  status: TeamStatus;
+}
 
 export interface PlayerInfo {
   id: string;
@@ -11,6 +18,12 @@ export interface PlayerInfo {
   status: PlayerStatus;
   checkedIn?: boolean;
   withdrawnAfterRound?: number | null;
+  teamId?: string | null;
+  teamRole?: TeamRole | null;
+  fideId?: string | null;
+  title?: string | null;
+  federation?: string | null;
+  birthYear?: number | null;
 }
 
 export interface PastGame {
@@ -37,6 +50,8 @@ export interface PairingContext {
   settings: TournamentSettings;
   pairingMethod?: string;
   onlyCheckedIn?: boolean;
+  teams?: TeamInfo[];
+  totalRounds?: number;
 }
 
 export interface PairingResult {
@@ -57,6 +72,7 @@ export interface StandingRow {
   tiebreaks: Record<string, number>;
   colorHistory: ('W' | 'B')[];
   rating?: number | null;
+  ratingDelta?: number | null;
   club?: string | null;
 }
 
@@ -64,6 +80,7 @@ export interface StandingsContext {
   players: PlayerInfo[];
   games: PastGame[];
   settings: TournamentSettings;
+  teams?: TeamInfo[];
 }
 
 export interface ValidationResult {

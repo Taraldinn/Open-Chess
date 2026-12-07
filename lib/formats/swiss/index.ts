@@ -54,6 +54,8 @@ export class SwissEngine implements FormatEngine {
       // If there are at least 2 checked-in players, use them
       if (checkedInOnly.length >= 2) {
         activePlayers = checkedInOnly;
+      } else {
+        warnings.push('Fewer than 2 players checked in; falling back to all active players.');
       }
     }
 
@@ -97,12 +99,29 @@ export class SwissEngine implements FormatEngine {
 
     // Step 3: Round 2+ logic
     const scores = computePlayerScores(pool, pastGames, settings);
-    const floatHistory = computeFloatHistory(pool, pastGames, scores);
+    const floatHistory = computeFloatHistory(pool, pastGames, settings);
 
-    // Sort players by score DESC, seed ASC
+    // Optional Baku Accelerated Pairings (FIDE C.04.5):
+    // Virtual points are added to the top half of seeded players during early-round pairing only.
+    const pairingScores = new Map(scores);
+    if (settings.accelerated) {
+      const accelRounds = Math.min(3, Math.ceil((ctx.totalRounds ?? 5) / 2));
+      if (roundNumber <= accelRounds) {
+        const sortedBySeed = [...pool].sort((a, b) => (a.seed ?? 9999) - (b.seed ?? 9999));
+        let topHalfSize = Math.ceil(sortedBySeed.length / 2);
+        if (topHalfSize % 2 !== 0 && topHalfSize < sortedBySeed.length) topHalfSize++;
+        const virtualBonus = roundNumber <= Math.ceil(accelRounds * 0.67) ? 1 : 0.5;
+        for (let i = 0; i < topHalfSize; i++) {
+          const pid = sortedBySeed[i].id;
+          pairingScores.set(pid, (pairingScores.get(pid) ?? 0) + virtualBonus);
+        }
+      }
+    }
+
+    // Sort players by pairing score DESC, seed ASC
     pool.sort((a, b) => {
-      const sA = scores.get(a.id) ?? 0;
-      const sB = scores.get(b.id) ?? 0;
+      const sA = pairingScores.get(a.id) ?? 0;
+      const sB = pairingScores.get(b.id) ?? 0;
       if (sB !== sA) return sB - sA;
       return (a.seed ?? 9999) - (b.seed ?? 9999);
     });
@@ -111,7 +130,7 @@ export class SwissEngine implements FormatEngine {
     const nodes: PlayerNode[] = pool.map((p, idx) => ({
       index: idx,
       player: p,
-      score: scores.get(p.id) ?? 0,
+      score: pairingScores.get(p.id) ?? 0,
       profile: computeColorProfile(p.id, pastGames),
       floatedDownLastRound: floatHistory.get(p.id) ?? false,
     }));
@@ -271,6 +290,15 @@ export function computePlayerScores(
   const byePts = settings.byePoints ?? 1;
 
   for (const g of games) {
+    if (g.result === 'half_point_bye') {
+      if (g.whiteId) {
+        scores.set(g.whiteId, (scores.get(g.whiteId) ?? 0) + drawPts);
+      }
+      continue;
+    }
+    if (g.result === 'zero_point_bye') {
+      continue;
+    }
     if (g.result === 'bye' || g.blackId === null) {
       if (g.whiteId) {
         scores.set(g.whiteId, (scores.get(g.whiteId) ?? 0) + byePts);
@@ -294,7 +322,7 @@ export function computePlayerScores(
 function computeFloatHistory(
   players: PlayerInfo[],
   games: PastGame[],
-  scores: Map<string, number>
+  settings: TournamentSettings
 ): Map<string, boolean> {
   const floatMap = new Map<string, boolean>();
   for (const p of players) {
@@ -306,17 +334,21 @@ function computeFloatHistory(
   const lastRound = rounds.length > 0 ? Math.max(...rounds) : 0;
   if (lastRound === 0) return floatMap;
 
+  // Scores entering lastRound determine who floated down in lastRound
+  const priorGames = games.filter((g) => g.roundNumber < lastRound);
+  const priorScores = computePlayerScores(players, priorGames, settings);
+
   // Games in the last round
   const lastRoundGames = games.filter((g) => g.roundNumber === lastRound && g.blackId !== null);
   for (const g of lastRoundGames) {
     if (!g.whiteId || !g.blackId) continue;
-    const sW = scores.get(g.whiteId) ?? 0;
-    const sB = scores.get(g.blackId) ?? 0;
+    const sW = priorScores.get(g.whiteId) ?? 0;
+    const sB = priorScores.get(g.blackId) ?? 0;
     if (sW > sB) {
-      // White was higher score and floated down to Black
+      // White had higher score entering lastRound and floated down to Black
       floatMap.set(g.whiteId, true);
     } else if (sB > sW) {
-      // Black was higher score and floated down to White
+      // Black had higher score entering lastRound and floated down to White
       floatMap.set(g.blackId, true);
     }
   }

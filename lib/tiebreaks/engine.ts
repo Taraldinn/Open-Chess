@@ -1,10 +1,16 @@
 import type { PastGame, PlayerInfo, StandingRow, StandingsContext } from '../formats/types';
 import { computePlayerScores } from '../formats/swiss';
 import { computeColorProfile } from '../formats/swiss/colors';
-import { computeBuchholz, computeBuchholzCut1, computeMedianBuchholz } from './buchholz';
+import { isByeResult } from '../formats/swiss/byes';
+import { computeBuchholz, computeBuchholzCut1, computeBuchholzCut2, computeMedianBuchholz } from './buchholz';
 import { computeSonnebornBerger } from './sonnebornBerger';
 import { computeWins } from './wins';
 import { computeDirectEncounter } from './directEncounter';
+import { computeProgressive } from './progressive';
+import { computeKoya } from './koya';
+import { computeGamesWithBlack } from './blackGames';
+import { computeAroc, computeArocCut1, computePerformanceRating } from './ratingTiebreaks';
+import { computeLiveRatingDelta } from '../ratings/elo';
 import type { TiebreakContext } from './types';
 
 export function computeStandingsEngine(ctx: StandingsContext): StandingRow[] {
@@ -21,10 +27,8 @@ export function computeStandingsEngine(ctx: StandingsContext): StandingRow[] {
       if (g.whiteId !== player.id && g.blackId !== player.id) continue;
       if (g.result === 'unplayed') continue;
 
-      if (g.result === 'bye' || g.blackId === null) {
-        // Bye
-        played++;
-        wins++;
+      if (isByeResult(g.result) || g.blackId === null) {
+        // Byes are unplayed rounds and do not count as played games or OTB wins
         continue;
       }
 
@@ -53,11 +57,20 @@ export function computeStandingsEngine(ctx: StandingsContext): StandingRow[] {
     const tiebreaks: Record<string, number> = {
       buchholz: computeBuchholz(tiebreakCtx),
       buchholz_cut1: computeBuchholzCut1(tiebreakCtx),
+      buchholz_cut2: computeBuchholzCut2(tiebreakCtx),
       median_buchholz: computeMedianBuchholz(tiebreakCtx),
       sonneborn_berger: computeSonnebornBerger(tiebreakCtx),
       wins: computeWins(tiebreakCtx),
       direct_encounter: computeDirectEncounter(tiebreakCtx),
+      progressive: computeProgressive(tiebreakCtx),
+      koya: computeKoya(tiebreakCtx),
+      games_with_black: computeGamesWithBlack(tiebreakCtx),
+      aroc: computeAroc(tiebreakCtx),
+      aroc_cut1: computeArocCut1(tiebreakCtx),
+      performance_rating: computePerformanceRating(tiebreakCtx),
     };
+
+    const liveElo = computeLiveRatingDelta(player.id, players, games);
 
     return {
       playerId: player.id,
@@ -71,6 +84,7 @@ export function computeStandingsEngine(ctx: StandingsContext): StandingRow[] {
       tiebreaks,
       colorHistory: colorProfile.history,
       rating: player.rating,
+      ratingDelta: liveElo?.delta ?? null,
       club: player.club,
     };
   });

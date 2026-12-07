@@ -1,8 +1,12 @@
-import type { PastGame, PlayerInfo } from '../types';
+import type { GameResult, PastGame, PlayerInfo } from '../types';
+
+export function isByeResult(result: GameResult | string): boolean {
+  return result === 'bye' || result === 'half_point_bye' || result === 'zero_point_bye';
+}
 
 export function getPlayerByes(playerId: string, pastGames: PastGame[]): number {
   return pastGames.filter(
-    (g) => (g.whiteId === playerId || g.blackId === playerId) && (g.result === 'bye' || g.blackId === null)
+    (g) => (g.whiteId === playerId || g.blackId === playerId) && (isByeResult(g.result) || g.blackId === null)
   ).length;
 }
 

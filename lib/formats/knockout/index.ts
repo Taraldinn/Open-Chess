@@ -48,42 +48,42 @@ export class KnockoutEngine implements FormatEngine {
     const byeCount = bracketSize - n;
 
     if (roundNumber === 1) {
-      // Top byeCount seeds receive a bye into Round 2
-      const byeSeeds = sortedPlayers.slice(0, byeCount);
-      const playingSeeds = sortedPlayers.slice(byeCount);
-
+      // Standard seeded bracket order so top seeds (1 and 2) are on opposite halves
+      const bracketOrder = buildBracketOrder(bracketSize);
       const boards: PairingBoard[] = [];
       let boardNum = 1;
 
-      // Pair playing seeds: standard 1 vs N-1 inversion
-      const playingCount = playingSeeds.length;
-      for (let i = 0; i < playingCount / 2; i++) {
-        const p1 = playingSeeds[i];
-        const p2 = playingSeeds[playingCount - 1 - i];
+      for (let i = 0; i < bracketOrder.length; i += 2) {
+        const p1 = sortedPlayers[bracketOrder[i]] ?? null;
+        const p2 = sortedPlayers[bracketOrder[i + 1]] ?? null;
 
-        boards.push({
-          board: boardNum++,
-          whiteId: p1.id,
-          blackId: p2.id,
-        });
-      }
-
-      // Add bye boards for top seeds
-      for (const p of byeSeeds) {
-        boards.push({
-          board: boardNum++,
-          whiteId: p.id,
-          blackId: null,
-          isBye: true,
-        });
+        if (p1 && p2) {
+          boards.push({
+            board: boardNum++,
+            whiteId: p1.id,
+            blackId: p2.id,
+          });
+        } else if (p1 || p2) {
+          const byePlayer = (p1 ?? p2)!;
+          boards.push({
+            board: boardNum++,
+            whiteId: byePlayer.id,
+            blackId: null,
+            isBye: true,
+          });
+        }
       }
 
       return { boards };
     }
 
-    // Round 2+: Identify winners from roundNumber - 1
-    const prevRoundGames = pastGames.filter((g) => g.roundNumber === roundNumber - 1);
+    // Round 2+: Preserve bracket order by sorting previous round games by board number
+    const prevRoundGames = pastGames
+      .filter((g) => g.roundNumber === roundNumber - 1)
+      .sort((a, b) => a.board - b.board);
     const advancedPlayerIds: string[] = [];
+    const warnings: string[] = [];
+    const seedById = new Map(players.map((p) => [p.id, p.seed ?? 9999]));
 
     for (const g of prevRoundGames) {
       if (g.result === 'bye' || g.blackId === null) {
@@ -92,13 +92,30 @@ export class KnockoutEngine implements FormatEngine {
         if (g.whiteId) advancedPlayerIds.push(g.whiteId);
       } else if (g.result === 'black_win' || g.result === 'white_forfeit_win') {
         if (g.blackId) advancedPlayerIds.push(g.blackId);
-      } else {
-        // Draw in knockout requires sudden-death / armageddon. Fallback: higher seed advances
-        if (g.whiteId) advancedPlayerIds.push(g.whiteId);
+      } else if (g.result === 'draw') {
+        // Draw in knockout requires sudden-death / armageddon; fallback: higher seed (lower seed number) advances
+        if (g.whiteId && g.blackId) {
+          const wSeed = seedById.get(g.whiteId) ?? 9999;
+          const bSeed = seedById.get(g.blackId) ?? 9999;
+          advancedPlayerIds.push(wSeed <= bSeed ? g.whiteId : g.blackId);
+          warnings.push(`Board ${g.board} ended in a draw; higher seed advanced.`);
+        } else if (g.whiteId) {
+          advancedPlayerIds.push(g.whiteId);
+        }
       }
     }
 
-    const advancingPlayers = sortedPlayers.filter((p) => advancedPlayerIds.includes(p.id));
+    const playerById = new Map(sortedPlayers.map((p) => [p.id, p]));
+    const advancingPlayers = advancedPlayerIds
+      .map((id) => playerById.get(id))
+      .filter((p): p is PlayerInfo => Boolean(p));
+
+    if (advancingPlayers.length < 2) {
+      return {
+        boards: [],
+        warnings: ['Not enough advancing players for the next round.'],
+      };
+    }
 
     const boards: PairingBoard[] = [];
     let boardNum = 1;
@@ -121,34 +138,61 @@ export class KnockoutEngine implements FormatEngine {
       }
     }
 
-    return { boards };
+    return {
+      boards,
+      warnings: warnings.length > 0 ? warnings : undefined,
+    };
   }
 
   computeStandings(ctx: StandingsContext): StandingRow[] {
     const { players, games } = ctx;
-    // For Knockout, ranks are determined by final round reached and results
+    const maxRoundByPlayer = new Map<string, number>();
+    const seedById = new Map(players.map((p) => [p.id, p.seed ?? 9999]));
+
+    // For Knockout, ranks are determined by rounds advanced, max round reached, and results
     const rows: StandingRow[] = players.map((p) => {
-      let roundsPlayed = 0;
-      let won = 0;
+      let played = 0;
+      let wins = 0;
+      let losses = 0;
+      let score = 0;
+      let maxRound = 0;
+
       for (const g of games) {
         if (g.whiteId !== p.id && g.blackId !== p.id) continue;
-        roundsPlayed++;
-        if (
-          (g.whiteId === p.id && (g.result === 'white_win' || g.result === 'bye' || g.blackId === null)) ||
-          (g.blackId === p.id && g.result === 'black_win')
-        ) {
-          won++;
+        if (g.result === 'unplayed') continue;
+
+        if (g.roundNumber > maxRound) maxRound = g.roundNumber;
+
+        if (g.result === 'bye' || g.blackId === null) {
+          if (g.whiteId === p.id) score += 1;
+          continue;
+        }
+
+        played++;
+        const isWhite = g.whiteId === p.id;
+        const won =
+          (isWhite && (g.result === 'white_win' || g.result === 'black_forfeit_win')) ||
+          (!isWhite && (g.result === 'black_win' || g.result === 'white_forfeit_win'));
+
+        if (won) {
+          wins++;
+          score += 1;
+        } else if (g.result !== 'draw') {
+          losses++;
         }
       }
+
+      maxRoundByPlayer.set(p.id, maxRound);
+
       return {
         playerId: p.id,
         playerName: p.name,
         rank: 0,
-        score: won,
-        played: roundsPlayed,
-        wins: won,
+        score,
+        played,
+        wins,
         draws: 0,
-        losses: roundsPlayed - won,
+        losses,
         tiebreaks: {},
         colorHistory: [],
         rating: p.rating,
@@ -156,11 +200,29 @@ export class KnockoutEngine implements FormatEngine {
       };
     });
 
-    rows.sort((a, b) => b.score - a.score);
+    rows.sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      const roundDiff = (maxRoundByPlayer.get(b.playerId) ?? 0) - (maxRoundByPlayer.get(a.playerId) ?? 0);
+      if (roundDiff !== 0) return roundDiff;
+      if (b.wins !== a.wins) return b.wins - a.wins;
+      return (seedById.get(a.playerId) ?? 9999) - (seedById.get(b.playerId) ?? 9999);
+    });
     rows.forEach((r, idx) => {
       r.rank = idx + 1;
     });
 
     return rows;
   }
+}
+
+function buildBracketOrder(bracketSize: number): number[] {
+  let order = [0, 1];
+  for (let size = 4; size <= bracketSize; size *= 2) {
+    const next: number[] = [];
+    for (const seedIdx of order) {
+      next.push(seedIdx, size - 1 - seedIdx);
+    }
+    order = next;
+  }
+  return order;
 }

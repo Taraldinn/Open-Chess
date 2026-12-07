@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import fc from 'fast-check';
 import { SwissEngine } from '@/lib/formats/swiss';
+import { computeColorProfile } from '@/lib/formats/swiss/colors';
 import type { GameResult, PastGame, PlayerInfo, TournamentSettings } from '@/lib/formats/types';
 
 const defaultSettings: TournamentSettings = {
@@ -284,5 +285,44 @@ describe('SwissEngine Pairings', () => {
       ),
       { numRuns: 30 }
     );
+  });
+
+  it('excludes unplayed and forfeit games from color history', () => {
+    const games: PastGame[] = [
+      { id: 'g1', roundNumber: 1, board: 1, whiteId: 'p1', blackId: 'p2', result: 'white_win' },
+      { id: 'g2', roundNumber: 2, board: 1, whiteId: 'p1', blackId: 'p3', result: 'black_forfeit_win' },
+      { id: 'g3', roundNumber: 3, board: 1, whiteId: 'p1', blackId: 'p4', result: 'unplayed' },
+    ];
+
+    const profile = computeColorProfile('p1', games);
+    expect(profile.history).toEqual(['W']);
+    expect(profile.whites).toBe(1);
+    expect(profile.blacks).toBe(0);
+  });
+
+  it('supports Baku accelerated pairings in early rounds without mutating real standings', () => {
+    const players = createPlayers(8);
+    // Round 1: top seeds (1-4) win, bottom seeds (5-8) lose, or vice versa:
+    // Actually if 1v5, 2v6, 3v7, 4v8 and 1-4 win: in Round 2 with Baku (+1 virtual to top 4),
+    // top 4 have virtual score 2.0 and bottom 4 have 0.0 -> top 4 pair among themselves!
+    const r1Games: PastGame[] = [
+      { id: 'g1', roundNumber: 1, board: 1, whiteId: 'player-1', blackId: 'player-5', result: 'white_win' },
+      { id: 'g2', roundNumber: 1, board: 2, whiteId: 'player-6', blackId: 'player-2', result: 'black_win' },
+      { id: 'g3', roundNumber: 1, board: 3, whiteId: 'player-3', blackId: 'player-7', result: 'white_win' },
+      { id: 'g4', roundNumber: 1, board: 4, whiteId: 'player-8', blackId: 'player-4', result: 'black_win' },
+    ];
+
+    const r2 = engine.generateRound({
+      tournamentId: 'accel-8',
+      roundNumber: 2,
+      totalRounds: 6,
+      players,
+      pastGames: r1Games,
+      settings: { ...defaultSettings, accelerated: true },
+    });
+
+    expect(r2.boards.length).toBe(4);
+    const standings = engine.computeStandings({ players, games: r1Games, settings: defaultSettings });
+    expect(standings[0].score).toBe(1); // Real score is still 1, not 2
   });
 });

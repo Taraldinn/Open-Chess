@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   AlertTriangleIcon,
   ArrowRightIcon,
@@ -11,6 +11,7 @@ import {
   SlidersHorizontalIcon,
   TrophyIcon,
 } from 'lucide-react';
+import { AnimatedCircularProgressBar } from '@/components/ui/animated-circular-progress-bar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -36,12 +37,14 @@ import { useRouter } from 'next/navigation';
 import { PairingBoard, BoardGameItem } from '@/components/chess/PairingBoard';
 import {
   setGameResultAction,
+  flipBoardColorsAction,
+  resolvePlayerResultReportAction,
   generateNextRoundAction,
   publishRoundAction,
   undoDrawAction,
   redoDrawAction,
 } from '@/lib/actions/rounds';
-import type { GameResult } from '@/types/database';
+import type { GameResult, PendingResultReport } from '@/types/database';
 
 interface RoundItem {
   id: string;
@@ -87,27 +90,120 @@ export function RoundsManagementClient({ tournament, initialRounds }: Props) {
   // Confirm dialogs
   const [confirmUndoOpen, setConfirmUndoOpen] = useState(false);
   const [confirmRedoOpen, setConfirmRedoOpen] = useState(false);
+  const [pendingReports, setPendingReports] = useState<Record<string, PendingResultReport>>(
+    tournament.settings?.pendingResultReports || {}
+  );
 
   const activeRound = rounds.find((r) => r.number === Number(activeRoundNumber));
 
+  // Sync server-refreshed rounds & current round after router.refresh()
+  useEffect(() => {
+    setRounds(initialRounds);
+  }, [initialRounds]);
+
+  useEffect(() => {
+    if (tournament.current_round) {
+      setCurrentTournamentRound(tournament.current_round);
+    }
+  }, [tournament.current_round]);
+
+  useEffect(() => {
+    const methodForRound =
+      tournament.settings?.roundPairingMethods?.[activeRoundNumber] ||
+      rounds.find((r) => String(r.number) === activeRoundNumber)?.pairing_method ||
+      tournament.format ||
+      'swiss_dutch';
+    setSelectedPairingMethod(methodForRound);
+  }, [activeRoundNumber, rounds, tournament.format, tournament.settings?.roundPairingMethods]);
+
   const handleSetResult = async (gameId: string, result: GameResult) => {
-    // Optimistic update
+    let previousResult: GameResult | undefined;
+    // Optimistic update (capture previous result for rollback on error)
     setRounds((prev) =>
       prev.map((r) => ({
         ...r,
-        games: r.games.map((g) => (g.id === gameId ? { ...g, result } : g)),
+        games: r.games.map((g) => {
+          if (g.id === gameId) {
+            previousResult = g.result;
+            return { ...g, result };
+          }
+          return g;
+        }),
       }))
     );
 
     try {
       await setGameResultAction(gameId, result);
     } catch (err: any) {
+      if (previousResult !== undefined) {
+        setRounds((prev) =>
+          prev.map((r) => ({
+            ...r,
+            games: r.games.map((g) => (g.id === gameId ? { ...g, result: previousResult! } : g)),
+          }))
+        );
+      }
       notify({
         title: 'Error Saving Result',
         message: err.message,
         color: 'red',
       });
-      router.refresh();
+    }
+  };
+
+  const handleFlipColors = async (gameId: string) => {
+    setRounds((prev) =>
+      prev.map((r) => ({
+        ...r,
+        games: r.games.map((g) =>
+          g.id === gameId
+            ? { ...g, whiteId: g.blackId, blackId: g.whiteId, whitePlayer: g.blackPlayer, blackPlayer: g.whitePlayer }
+            : g
+        ),
+      }))
+    );
+
+    try {
+      await flipBoardColorsAction(gameId);
+      notify({ title: 'Colors Flipped', message: 'White and Black swapped.', color: 'green' });
+    } catch (err: any) {
+      setRounds((prev) =>
+        prev.map((r) => ({
+          ...r,
+          games: r.games.map((g) =>
+            g.id === gameId
+              ? { ...g, whiteId: g.blackId, blackId: g.whiteId, whitePlayer: g.blackPlayer, blackPlayer: g.whitePlayer }
+              : g
+          ),
+        }))
+      );
+      notify({ title: 'Cannot Flip Colors', message: err.message, color: 'red' });
+    }
+  };
+
+  const handleResolveReport = async (gameId: string, decision: 'approve' | 'dismiss') => {
+    try {
+      const res = await resolvePlayerResultReportAction(tournament.id, gameId, decision);
+      setPendingReports((prev) => {
+        const next = { ...prev };
+        delete next[gameId];
+        return next;
+      });
+      if (decision === 'approve' && res.approvedResult) {
+        setRounds((prev) =>
+          prev.map((r) => ({
+            ...r,
+            games: r.games.map((g) => (g.id === gameId ? { ...g, result: res.approvedResult } : g)),
+          }))
+        );
+      }
+      notify({
+        title: decision === 'approve' ? 'Report Approved' : 'Report Dismissed',
+        message: decision === 'approve' ? 'Official result recorded.' : 'Player report dismissed.',
+        color: decision === 'approve' ? 'green' : 'blue',
+      });
+    } catch (err: any) {
+      notify({ title: 'Error', message: err.message, color: 'red' });
     }
   };
 
@@ -405,14 +501,24 @@ export function RoundsManagementClient({ tournament, initialRounds }: Props) {
             )}
           </div>
 
-          <div className="space-y-1">
-            <div className="flex justify-between text-xs text-muted-foreground">
-              <span>Progress</span>
-              <span>
-                {completedGamesInActiveRound} / {totalGamesInActiveRound} boards completed
-              </span>
+          <div className="flex items-center gap-3">
+            <AnimatedCircularProgressBar
+              max={100}
+              min={0}
+              value={Math.round(progressPercent)}
+              gaugePrimaryColor="var(--color-primary)"
+              gaugeSecondaryColor="var(--color-muted)"
+              className="size-11 shrink-0 text-[11px]"
+            />
+            <div className="flex-1 space-y-1">
+              <div className="flex justify-between text-xs text-muted-foreground">
+                <span>Progress</span>
+                <span>
+                  {completedGamesInActiveRound} / {totalGamesInActiveRound} boards completed
+                </span>
+              </div>
+              <Progress value={progressPercent} />
             </div>
-            <Progress value={progressPercent} />
           </div>
         </Card>
       )}
@@ -425,7 +531,14 @@ export function RoundsManagementClient({ tournament, initialRounds }: Props) {
       ) : (
         <div className="flex flex-col gap-3">
           {activeRound.games.map((game) => (
-            <PairingBoard key={game.id} game={game} onSetResult={handleSetResult} />
+            <PairingBoard
+              key={game.id}
+              game={game}
+              onSetResult={handleSetResult}
+              onFlipColors={handleFlipColors}
+              pendingReport={pendingReports[game.id]}
+              onResolveReport={handleResolveReport}
+            />
           ))}
         </div>
       )}

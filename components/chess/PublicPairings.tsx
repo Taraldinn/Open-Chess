@@ -1,9 +1,14 @@
 'use client';
 
 import { useState } from 'react';
-import type { GameResult } from '@/types/database';
+import { SearchIcon } from 'lucide-react';
+import type { GameResult, PendingResultReport } from '@/types/database';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { submitPlayerResultReportAction } from '@/lib/actions/rounds';
+import { notify } from '@/lib/notify';
 import { cn } from '@/lib/utils';
 import { ColorChip } from './ColorChip';
 
@@ -30,6 +35,8 @@ interface PublicPairingsProps {
   currentRound: number;
   limit?: number;
   hideRoundTabs?: boolean;
+  tournamentId?: string;
+  pendingReports?: Record<string, PendingResultReport>;
 }
 
 export function formatResultBadge(result: GameResult, isBye: boolean) {
@@ -79,27 +86,81 @@ function PlayerSide({
   );
 }
 
-export function PublicPairings({ rounds, currentRound, limit, hideRoundTabs }: PublicPairingsProps) {
+export function PublicPairings({
+  rounds,
+  currentRound,
+  limit,
+  hideRoundTabs = false,
+  tournamentId,
+  pendingReports,
+}: PublicPairingsProps) {
   const [selectedRound, setSelectedRound] = useState<string>(
     String(currentRound || (rounds.length > 0 ? rounds[rounds.length - 1].number : 1))
   );
+  const [localReports, setLocalReports] = useState<Record<string, PendingResultReport>>(
+    pendingReports || {}
+  );
+  const [submittingGameId, setSubmittingGameId] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const handleReport = async (gameId: string, result: 'white_win' | 'draw' | 'black_win') => {
+    if (!tournamentId) return;
+    setSubmittingGameId(gameId);
+    try {
+      await submitPlayerResultReportAction(tournamentId, gameId, result);
+      setLocalReports((prev) => ({
+        ...prev,
+        [gameId]: { gameId, result, reportedAt: new Date().toISOString() },
+      }));
+      notify({
+        title: 'Result Reported',
+        message: 'Submitted to the arbiter for verification.',
+        color: 'green',
+      });
+    } catch (err: any) {
+      notify({ title: 'Could Not Report', message: err.message, color: 'red' });
+    } finally {
+      setSubmittingGameId(null);
+    }
+  };
 
   const activeRound = rounds.find((r) => r.number === Number(selectedRound));
-  const games = activeRound ? (limit ? activeRound.games.slice(0, limit) : activeRound.games) : [];
+  const rawGames = activeRound ? (limit ? activeRound.games.slice(0, limit) : activeRound.games) : [];
+  const q = searchQuery.trim().toLowerCase();
+  const games = q
+    ? rawGames.filter(
+        (g) =>
+          g.whiteName.toLowerCase().includes(q) ||
+          (g.blackName || '').toLowerCase().includes(q) ||
+          String(g.board) === q
+      )
+    : rawGames;
 
   return (
     <div className="flex flex-col gap-3">
       {!hideRoundTabs && rounds.length > 0 && (
-        <div className="overflow-x-auto">
-          <Tabs value={selectedRound} onValueChange={(v) => v && setSelectedRound(String(v))}>
-            <TabsList>
-              {rounds.map((r) => (
-                <TabsTrigger key={r.number} value={String(r.number)} className="px-3 tabular-nums">
-                  Round {r.number}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="overflow-x-auto">
+            <Tabs value={selectedRound} onValueChange={(v) => v && setSelectedRound(String(v))}>
+              <TabsList>
+                {rounds.map((r) => (
+                  <TabsTrigger key={r.number} value={String(r.number)} className="px-3 tabular-nums">
+                    Round {r.number}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+          </div>
+          <div className="relative w-full sm:w-56">
+            <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Find player or board..."
+              aria-label="Filter pairings by player or board"
+              className="h-9 pl-8 text-sm"
+            />
+          </div>
         </div>
       )}
 
@@ -140,6 +201,50 @@ export function PublicPairings({ rounds, currentRound, limit, hideRoundTabs }: P
                     rating={game.blackRating}
                     alignRight
                   />
+                )}
+
+                {tournamentId && !isBye && game.result === 'unplayed' && activeRound.status === 'published' && (
+                  <div className="col-span-full flex flex-wrap items-center justify-end gap-1.5 border-t pt-2 text-xs">
+                    {localReports[game.id] ? (
+                      <Badge variant="outline" className="text-amber-700 dark:text-amber-300">
+                        Reported (awaiting arbiter)
+                      </Badge>
+                    ) : (
+                      <>
+                        <span className="mr-1 text-muted-foreground">Report:</span>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-7 px-2 text-xs"
+                          disabled={submittingGameId === game.id}
+                          onClick={() => handleReport(game.id, 'white_win')}
+                        >
+                          1 - 0
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-7 px-2 text-xs"
+                          disabled={submittingGameId === game.id}
+                          onClick={() => handleReport(game.id, 'draw')}
+                        >
+                          ½ - ½
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          className="h-7 px-2 text-xs"
+                          disabled={submittingGameId === game.id}
+                          onClick={() => handleReport(game.id, 'black_win')}
+                        >
+                          0 - 1
+                        </Button>
+                      </>
+                    )}
+                  </div>
                 )}
               </div>
             );

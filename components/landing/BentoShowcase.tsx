@@ -1,6 +1,7 @@
-import { ArrowRightIcon, CheckCircle2Icon, FlameIcon, TrophyIcon } from 'lucide-react';
+import { ArrowRightIcon, CheckCircle2Icon, FileSpreadsheetIcon, FlameIcon, MonitorIcon, ShieldCheckIcon, TrophyIcon } from 'lucide-react';
 import Link from 'next/link';
 import { AnimatedList } from '@/components/ui/animated-list';
+import { BentoCard, BentoGrid } from '@/components/ui/bento-grid';
 import { NumberTicker } from '@/components/ui/number-ticker';
 import { cn } from '@/lib/utils';
 
@@ -56,7 +57,8 @@ const FORMAT_SPECS = [
 
 export function BentoShowcase() {
   return (
-    <div className="grid gap-8 lg:grid-cols-[1fr_1.15fr] lg:items-start">
+    <div className="flex flex-col gap-10">
+      <div className="grid gap-8 lg:grid-cols-[1fr_1.15fr] lg:items-start">
       {/* Left: Live round event stream */}
       <div className="overflow-hidden rounded-xl border bg-card">
         <div className="flex items-center justify-between border-b px-5 py-3.5">
@@ -148,6 +150,44 @@ export function BentoShowcase() {
           </div>
         </div>
       </div>
+      </div>
+
+      {/* Magic UI Bento Grid */}
+      <BentoGrid className="auto-rows-[15rem] lg:grid-cols-3">
+        <BentoCard
+          name="FIDE TRF16 & PGN Exports"
+          description="Download FIDE-ready .trf rating reports, PGN game skeletons, and full tiebreak CSVs in one click."
+          href="/t/new"
+          cta="Create tournament"
+          Icon={FileSpreadsheetIcon}
+          className="col-span-3 lg:col-span-1"
+          background={
+            <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-primary/10 to-transparent" />
+          }
+        />
+        <BentoCard
+          name="Live Wall & TV Display"
+          description="Auto-refreshing projector view for tournament halls showing live pairings, standings, and Elo deltas."
+          href="/t/new"
+          cta="Launch an event"
+          Icon={MonitorIcon}
+          className="col-span-3 lg:col-span-1"
+          background={
+            <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-emerald-500/10 to-transparent" />
+          }
+        />
+        <BentoCard
+          name="Arbiter-Verified Reporting"
+          description="Players self-report board results from their phones; arbiters approve or dismiss in one tap."
+          href="/login"
+          cta="Arbiter sign in"
+          Icon={ShieldCheckIcon}
+          className="col-span-3 lg:col-span-1"
+          background={
+            <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-sky-500/10 to-transparent" />
+          }
+        />
+      </BentoGrid>
     </div>
   );
 }

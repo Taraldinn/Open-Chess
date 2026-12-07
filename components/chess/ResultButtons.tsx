@@ -23,7 +23,39 @@ interface ResultButtonsProps {
 
 export function ResultButtons({ currentResult, isBye, disabled, onSetResult }: ResultButtonsProps) {
   if (isBye) {
-    return <Badge variant="secondary">1 - 0 (BYE)</Badge>;
+    const byeLabel =
+      currentResult === 'half_point_bye'
+        ? '½ - 0 (HPB)'
+        : currentResult === 'zero_point_bye'
+          ? '0 - 0 (ZPB)'
+          : '1 - 0 (BYE)';
+
+    return (
+      <div className="flex items-center gap-1.5">
+        <Badge variant="secondary">{byeLabel}</Badge>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={<Button variant="ghost" size="icon" disabled={disabled} aria-label="Bye type" />}
+          >
+            <MoreVerticalIcon />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-52">
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>Bye points</DropdownMenuLabel>
+              <DropdownMenuItem onClick={() => onSetResult('bye')}>
+                Full-point bye (1 - 0)
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => onSetResult('half_point_bye')}>
+                Half-point bye (½ - 0)
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => onSetResult('zero_point_bye')}>
+                Zero-point bye (0 - 0)
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    );
   }
 
   const isWhiteWin = currentResult === 'white_win' || currentResult === 'black_forfeit_win';

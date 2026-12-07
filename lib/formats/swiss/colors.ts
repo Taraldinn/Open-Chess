@@ -13,13 +13,13 @@ export interface PlayerColorProfile {
 }
 
 export function computeColorProfile(playerId: string, pastGames: PastGame[]): PlayerColorProfile {
-  // Sort past games by roundNumber
+  // Sort past games by roundNumber; exclude byes, unplayed games, and forfeits per FIDE C.04
   const playedGames = pastGames
     .filter(
       (g) =>
         (g.whiteId === playerId || g.blackId === playerId) &&
-        g.result !== 'bye' &&
-        g.blackId !== null
+        g.blackId !== null &&
+        (g.result === 'white_win' || g.result === 'black_win' || g.result === 'draw')
     )
     .sort((a, b) => a.roundNumber - b.roundNumber);
 

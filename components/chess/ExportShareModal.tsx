@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { CheckIcon, CopyIcon, DownloadIcon, PrinterIcon } from 'lucide-react';
+import { CheckIcon, CopyIcon, DownloadIcon, MonitorIcon, PrinterIcon } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { Button } from '@/components/ui/button';
 import {
@@ -77,6 +77,27 @@ export function ExportShareModal({ opened, onClose, tournamentSlug }: ExportShar
             <Button variant="outline" onClick={handleDownloadCSV}>
               <DownloadIcon />
               Export CSV
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => window.open(`/api/export/${tournamentSlug}?format=trf`, '_blank')}
+            >
+              <DownloadIcon />
+              Export TRF16
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => window.open(`/api/export/${tournamentSlug}?format=pgn`, '_blank')}
+            >
+              <DownloadIcon />
+              Export PGN
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => window.open(`/t/${tournamentSlug}/display`, '_blank')}
+            >
+              <MonitorIcon />
+              TV Display
             </Button>
             <Button variant="outline" onClick={handlePrint}>
               <PrinterIcon />

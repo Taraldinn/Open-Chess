@@ -1,0 +1,454 @@
+import type {
+  FormatEngine,
+  PairingBoard,
+  PairingContext,
+  PairingResult,
+  PastGame,
+  PlayerInfo,
+  StandingRow,
+  StandingsContext,
+  TeamInfo,
+  ValidationResult,
+} from '../types';
+import type { TournamentSettings } from '@/types/database';
+import { solveSwissMatching, PlayerNode } from '../swiss/matching';
+import { assignColors, computeColorProfile } from '../swiss/colors';
+import { selectByePlayer } from '../swiss/byes';
+import { computeStandingsEngine } from '../../tiebreaks/engine';
+
+const TEAM_BOARD_COUNT = 4;
+
+export interface TeamStandingRow {
+  rank: number;
+  teamId: string;
+  teamName: string;
+  matchPoints: number;
+  gamePoints: number;
+  matchesPlayed: number;
+  matchWins: number;
+  matchDraws: number;
+  matchLosses: number;
+  teamBuchholz: number;
+}
+
+interface ResolvedTeam {
+  team: TeamInfo;
+  lineup: PlayerInfo[]; // Ordered boards 1..4
+}
+
+function resolveTeams(players: PlayerInfo[], teams: TeamInfo[] | undefined, roundNumber: number): ResolvedTeam[] {
+  const activePlayers = players.filter(
+    (p) =>
+      p.status === 'active' &&
+      p.teamId &&
+      (p.withdrawnAfterRound === null || p.withdrawnAfterRound === undefined || p.withdrawnAfterRound >= roundNumber)
+  );
+
+  const byTeam = new Map<string, PlayerInfo[]>();
+  for (const p of activePlayers) {
+    const tid = p.teamId!;
+    if (!byTeam.has(tid)) byTeam.set(tid, []);
+    byTeam.get(tid)!.push(p);
+  }
+
+  const teamList: TeamInfo[] =
+    teams && teams.length > 0
+      ? teams.filter((t) => t.status === 'active')
+      : Array.from(byTeam.keys()).map((id, idx) => ({
+          id,
+          name: `Team ${idx + 1}`,
+          seed: idx + 1,
+          status: 'active',
+        }));
+
+  const resolved: ResolvedTeam[] = [];
+  for (const team of teamList) {
+    const members = byTeam.get(team.id) ?? [];
+    if (members.length === 0) continue;
+
+    // Regulars first (ordered by seed ASC, rating DESC), then substitutes if < 4 regulars
+    const regulars = members
+      .filter((m) => m.teamRole !== 'substitute')
+      .sort((a, b) => (a.seed ?? 9999) - (b.seed ?? 9999) || (b.rating ?? 0) - (a.rating ?? 0));
+    const subs = members
+      .filter((m) => m.teamRole === 'substitute')
+      .sort((a, b) => (a.seed ?? 9999) - (b.seed ?? 9999) || (b.rating ?? 0) - (a.rating ?? 0));
+
+    const lineup = [...regulars, ...subs].slice(0, TEAM_BOARD_COUNT);
+    resolved.push({ team, lineup });
+  }
+
+  resolved.sort((a, b) => (a.team.seed ?? 9999) - (b.team.seed ?? 9999));
+  return resolved;
+}
+
+function buildTeamPastGames(
+  players: PlayerInfo[],
+  pastGames: PastGame[],
+  settings: TournamentSettings
+): { teamGames: PastGame[]; matchScores: Map<string, number>; gameScores: Map<string, number> } {
+  const playerTeam = new Map<string, string>();
+  for (const p of players) {
+    if (p.teamId) playerTeam.set(p.id, p.teamId);
+  }
+
+  const winPts = settings.winPoints ?? 1;
+  const drawPts = settings.drawPoints ?? 0.5;
+
+  // Group board games by roundNumber + unordered team pair
+  const rounds = new Map<number, PastGame[]>();
+  for (const g of pastGames) {
+    if (!rounds.has(g.roundNumber)) rounds.set(g.roundNumber, []);
+    rounds.get(g.roundNumber)!.push(g);
+  }
+
+  const teamGames: PastGame[] = [];
+  const matchScores = new Map<string, number>();
+  const gameScores = new Map<string, number>();
+
+  for (const [roundNum, rGames] of Array.from(rounds.entries()).sort((a, b) => a[0] - b[0])) {
+    const matchMap = new Map<
+      string,
+      { teamA: string; teamB: string | null; ptsA: number; ptsB: number; board1WhiteTeam: string }
+    >();
+
+    for (const g of rGames) {
+      if (g.result === 'unplayed') continue;
+      const tW = g.whiteId ? playerTeam.get(g.whiteId) : undefined;
+      const tB = g.blackId ? playerTeam.get(g.blackId) : undefined;
+
+      if (!tW && !tB) continue;
+
+      if (g.result === 'bye' || !g.blackId || !tB) {
+        const byeTeam = tW || tB;
+        if (!byeTeam) continue;
+        const key = `bye-${byeTeam}`;
+        if (!matchMap.has(key)) {
+          matchMap.set(key, {
+            teamA: byeTeam,
+            teamB: null,
+            ptsA: 0,
+            ptsB: 0,
+            board1WhiteTeam: byeTeam,
+          });
+        }
+        matchMap.get(key)!.ptsA += settings.byePoints ?? 1;
+        continue;
+      }
+
+      if (tW === tB || !tW) continue;
+      const [teamA, teamB] = tW < tB ? [tW, tB] : [tB, tW];
+      const key = `${teamA}::${teamB}`;
+      if (!matchMap.has(key)) {
+        matchMap.set(key, {
+          teamA,
+          teamB,
+          ptsA: 0,
+          ptsB: 0,
+          board1WhiteTeam: tW,
+        });
+      }
+      const entry = matchMap.get(key)!;
+      if (g.board % 4 === 1) {
+        entry.board1WhiteTeam = tW;
+      }
+
+      let wPts = 0;
+      let bPts = 0;
+      if (g.result === 'white_win' || g.result === 'black_forfeit_win') wPts = winPts;
+      else if (g.result === 'black_win' || g.result === 'white_forfeit_win') bPts = winPts;
+      else if (g.result === 'draw') {
+        wPts = drawPts;
+        bPts = drawPts;
+      }
+
+      if (tW === teamA) {
+        entry.ptsA += wPts;
+        entry.ptsB += bPts;
+      } else {
+        entry.ptsA += bPts;
+        entry.ptsB += wPts;
+      }
+    }
+
+    let matchBoard = 1;
+    for (const m of matchMap.values()) {
+      gameScores.set(m.teamA, (gameScores.get(m.teamA) ?? 0) + m.ptsA);
+      if (m.teamB === null) {
+        matchScores.set(m.teamA, (matchScores.get(m.teamA) ?? 0) + 2);
+        teamGames.push({
+          id: `tm-${roundNum}-${matchBoard}`,
+          roundNumber: roundNum,
+          board: matchBoard++,
+          whiteId: m.teamA,
+          blackId: null,
+          result: 'bye',
+        });
+        continue;
+      }
+
+      gameScores.set(m.teamB, (gameScores.get(m.teamB) ?? 0) + m.ptsB);
+
+      const whiteTeam = m.board1WhiteTeam;
+      const blackTeam = whiteTeam === m.teamA ? m.teamB : m.teamA;
+      const whitePts = whiteTeam === m.teamA ? m.ptsA : m.ptsB;
+      const blackPts = whiteTeam === m.teamA ? m.ptsB : m.ptsA;
+
+      let result: PastGame['result'] = 'draw';
+      if (whitePts > blackPts) {
+        result = 'white_win';
+        matchScores.set(whiteTeam, (matchScores.get(whiteTeam) ?? 0) + 2);
+      } else if (blackPts > whitePts) {
+        result = 'black_win';
+        matchScores.set(blackTeam, (matchScores.get(blackTeam) ?? 0) + 2);
+      } else {
+        matchScores.set(whiteTeam, (matchScores.get(whiteTeam) ?? 0) + 1);
+        matchScores.set(blackTeam, (matchScores.get(blackTeam) ?? 0) + 1);
+      }
+
+      teamGames.push({
+        id: `tm-${roundNum}-${matchBoard}`,
+        roundNumber: roundNum,
+        board: matchBoard++,
+        whiteId: whiteTeam,
+        blackId: blackTeam,
+        result,
+      });
+    }
+  }
+
+  return { teamGames, matchScores, gameScores };
+}
+
+export class TeamSwissEngine implements FormatEngine {
+  id = 'team_swiss' as const;
+
+  validateSettings(settings: TournamentSettings, teamCount: number, totalRounds: number): ValidationResult {
+    if (teamCount < 2) {
+      return { valid: false, error: 'Team Swiss requires at least 2 active teams.' };
+    }
+    const maxRounds = teamCount % 2 === 0 ? teamCount - 1 : teamCount;
+    if (totalRounds > maxRounds) {
+      return {
+        valid: false,
+        error: `Rounds cannot exceed ${maxRounds} for ${teamCount} teams under the no-repeat pairing rule.`,
+      };
+    }
+    return { valid: true };
+  }
+
+  suggestedRounds(teamCount: number): number {
+    if (teamCount <= 2) return 1;
+    return Math.ceil(Math.log2(teamCount));
+  }
+
+  generateRound(ctx: PairingContext): PairingResult {
+    const { roundNumber, players, pastGames, settings, teams } = ctx;
+    const warnings: string[] = [];
+
+    const resolvedTeams = resolveTeams(players, teams, roundNumber);
+    if (resolvedTeams.length < 2) {
+      return {
+        boards: [],
+        warnings: ['At least 2 active teams with players are required to generate team pairings.'],
+      };
+    }
+
+    const { teamGames, matchScores, gameScores } = buildTeamPastGames(players, pastGames, settings);
+
+    // Virtual PlayerInfo per team so we can reuse Swiss matching & bye selection
+    const teamAsPlayers: PlayerInfo[] = resolvedTeams.map((rt, idx) => ({
+      id: rt.team.id,
+      name: rt.team.name,
+      seed: rt.team.seed ?? idx + 1,
+      status: 'active',
+    }));
+
+    const lineupsByTeam = new Map(resolvedTeams.map((rt) => [rt.team.id, rt.lineup]));
+
+    // Sort teams by Match Points DESC, Game Points DESC, Seed ASC
+    teamAsPlayers.sort((a, b) => {
+      const mDiff = (matchScores.get(b.id) ?? 0) - (matchScores.get(a.id) ?? 0);
+      if (mDiff !== 0) return mDiff;
+      const gDiff = (gameScores.get(b.id) ?? 0) - (gameScores.get(a.id) ?? 0);
+      if (gDiff !== 0) return gDiff;
+      return (a.seed ?? 9999) - (b.seed ?? 9999);
+    });
+
+    let pool = [...teamAsPlayers];
+    let byeTeam: PlayerInfo | null = null;
+    if (pool.length % 2 !== 0) {
+      byeTeam = selectByePlayer(pool, teamGames);
+      if (byeTeam) {
+        pool = pool.filter((t) => t.id !== byeTeam!.id);
+      }
+    }
+
+    let teamPairs: [PlayerInfo, PlayerInfo][] = [];
+
+    if (roundNumber === 1) {
+      const half = pool.length / 2;
+      for (let i = 0; i < half; i++) {
+        teamPairs.push([pool[i], pool[half + i]]);
+      }
+    } else {
+      const nodes: PlayerNode[] = pool.map((t, idx) => ({
+        index: idx,
+        player: t,
+        score: matchScores.get(t.id) ?? 0,
+        profile: computeColorProfile(t.id, teamGames),
+        floatedDownLastRound: false,
+      }));
+
+      let solution = solveSwissMatching(nodes, teamGames, 0);
+      if (!solution) {
+        warnings.push('Relaxed team color restrictions to find a valid pairing.');
+        solution = solveSwissMatching(nodes, teamGames, 1);
+      }
+
+      if (!solution) {
+        return {
+          boards: [],
+          warnings: ['No valid non-repeating team pairing found for this round.'],
+        };
+      }
+
+      teamPairs = solution.pairs.map(([a, b]) => [a.player, b.player]);
+    }
+
+    // Expand each team match into board-by-board chess pairings (alternating colors on boards 1..4)
+    const boards: PairingBoard[] = [];
+    let boardNum = 1;
+
+    teamPairs.forEach(([tA, tB], matchIdx) => {
+      let whiteTeam = tA;
+      let blackTeam = tB;
+
+      if (roundNumber === 1) {
+        if (matchIdx % 2 !== 0) {
+          whiteTeam = tB;
+          blackTeam = tA;
+        }
+      } else {
+        const profA = computeColorProfile(tA.id, teamGames);
+        const profB = computeColorProfile(tB.id, teamGames);
+        const colorRes = assignColors(profA, profB);
+        if (colorRes.whiteId === tB.id) {
+          whiteTeam = tB;
+          blackTeam = tA;
+        }
+      }
+
+      const lineupW = lineupsByTeam.get(whiteTeam.id) ?? [];
+      const lineupB = lineupsByTeam.get(blackTeam.id) ?? [];
+      const maxBoards = Math.max(lineupW.length, lineupB.length);
+
+      for (let b = 0; b < maxBoards; b++) {
+        const pW = lineupW[b] ?? null;
+        const pB = lineupB[b] ?? null;
+        if (!pW && !pB) continue;
+
+        if (!pW || !pB) {
+          const present = (pW ?? pB)!;
+          boards.push({
+            board: boardNum++,
+            whiteId: present.id,
+            blackId: null,
+            isBye: true,
+          });
+          continue;
+        }
+
+        // Standard alternating colors across boards: Board 1 & 3 -> whiteTeam has White; Board 2 & 4 -> blackTeam has White
+        const isEvenBoardIndex = b % 2 === 0;
+        boards.push({
+          board: boardNum++,
+          whiteId: isEvenBoardIndex ? pW.id : pB.id,
+          blackId: isEvenBoardIndex ? pB.id : pW.id,
+        });
+      }
+    });
+
+    if (byeTeam) {
+      const byeLineup = lineupsByTeam.get(byeTeam.id) ?? [];
+      for (const p of byeLineup) {
+        boards.push({
+          board: boardNum++,
+          whiteId: p.id,
+          blackId: null,
+          isBye: true,
+        });
+      }
+    }
+
+    return {
+      boards,
+      warnings: warnings.length > 0 ? warnings : undefined,
+      byePlayerId: byeTeam?.id,
+    };
+  }
+
+  computeStandings(ctx: StandingsContext): StandingRow[] {
+    return computeStandingsEngine(ctx);
+  }
+}
+
+export function computeTeamStandings(ctx: StandingsContext): TeamStandingRow[] {
+  const { players, games, settings, teams } = ctx;
+  const resolved = resolveTeams(players, teams, 1);
+  const { teamGames, matchScores, gameScores } = buildTeamPastGames(players, games, settings);
+
+  const rows: TeamStandingRow[] = resolved.map(({ team }) => {
+    let matchesPlayed = 0;
+    let matchWins = 0;
+    let matchDraws = 0;
+    let matchLosses = 0;
+    let teamBuchholz = 0;
+
+    for (const g of teamGames) {
+      if (g.whiteId !== team.id && g.blackId !== team.id) continue;
+      if (g.result === 'bye' || g.blackId === null) {
+        teamBuchholz += matchScores.get(team.id) ?? 0;
+        continue;
+      }
+
+      matchesPlayed++;
+      const isWhite = g.whiteId === team.id;
+      const oppId = isWhite ? g.blackId : g.whiteId!;
+      teamBuchholz += matchScores.get(oppId) ?? 0;
+
+      if ((isWhite && g.result === 'white_win') || (!isWhite && g.result === 'black_win')) {
+        matchWins++;
+      } else if (g.result === 'draw') {
+        matchDraws++;
+      } else {
+        matchLosses++;
+      }
+    }
+
+    return {
+      rank: 0,
+      teamId: team.id,
+      teamName: team.name,
+      matchPoints: matchScores.get(team.id) ?? 0,
+      gamePoints: gameScores.get(team.id) ?? 0,
+      matchesPlayed,
+      matchWins,
+      matchDraws,
+      matchLosses,
+      teamBuchholz,
+    };
+  });
+
+  rows.sort((a, b) => {
+    if (b.matchPoints !== a.matchPoints) return b.matchPoints - a.matchPoints;
+    if (b.gamePoints !== a.gamePoints) return b.gamePoints - a.gamePoints;
+    return b.teamBuchholz - a.teamBuchholz;
+  });
+
+  rows.forEach((r, idx) => {
+    r.rank = idx + 1;
+  });
+
+  return rows;
+}

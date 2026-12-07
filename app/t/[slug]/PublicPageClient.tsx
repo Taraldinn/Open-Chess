@@ -302,17 +302,26 @@ export function PublicPageClient({
         </TabsContent>
 
         <TabsContent value="pairings">
-          <PublicPairings rounds={publicRounds} currentRound={tournament.current_round} />
+          <PublicPairings
+            rounds={publicRounds}
+            currentRound={tournament.current_round}
+            tournamentId={tournament.id}
+            pendingReports={tournament.settings?.pendingResultReports}
+          />
         </TabsContent>
 
         <TabsContent value="standings">
-          <div className="overflow-hidden rounded-xl border bg-card">
-            <StandingsTable standings={standings} tournamentSlug={tournament.slug} />
+          <div className="overflow-x-auto rounded-xl border bg-card">
+            <StandingsTable
+              standings={standings}
+              tournamentSlug={tournament.slug}
+              tieBreaks={tournament.settings?.tieBreaks}
+            />
           </div>
         </TabsContent>
 
         <TabsContent value="crosstable">
-          <div className="overflow-hidden rounded-xl border bg-card">
+          <div className="overflow-x-auto rounded-xl border bg-card">
             <Crosstable standings={standings} games={allGames} totalRounds={tournament.total_rounds} />
           </div>
         </TabsContent>

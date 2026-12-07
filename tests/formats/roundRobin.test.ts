@@ -86,4 +86,80 @@ describe('RoundRobinEngine', () => {
       expect(count).toBe(1);
     }
   });
+
+  it('preserves Berger table slots when a player withdraws mid-tournament (no repeat pairings)', () => {
+    const players = createPlayers(4);
+    const playedPairs = new Set<string>();
+
+    // Round 1 with all 4 players active
+    const r1 = engine.generateRound({
+      tournamentId: 'rr-withdraw',
+      roundNumber: 1,
+      players,
+      pastGames: [],
+      settings: defaultSettings,
+    });
+    for (const b of r1.boards) {
+      if (b.whiteId && b.blackId) {
+        const key = b.whiteId < b.blackId ? `${b.whiteId}-${b.blackId}` : `${b.blackId}-${b.whiteId}`;
+        playedPairs.add(key);
+      }
+    }
+
+    // Player 4 withdraws after Round 1
+    players[3].status = 'withdrawn';
+    players[3].withdrawnAfterRound = 1;
+
+    for (let round = 2; round <= 3; round++) {
+      const pairing = engine.generateRound({
+        tournamentId: 'rr-withdraw',
+        roundNumber: round,
+        players,
+        pastGames: [],
+        settings: defaultSettings,
+      });
+
+      const regularBoards = pairing.boards.filter((b) => !b.isBye);
+      const byeBoards = pairing.boards.filter((b) => b.isBye);
+      expect(regularBoards.length).toBe(1);
+      expect(byeBoards.length).toBe(1);
+
+      for (const b of regularBoards) {
+        const key = b.whiteId! < b.blackId! ? `${b.whiteId}-${b.blackId}` : `${b.blackId}-${b.whiteId}`;
+        expect(playedPairs.has(key)).toBe(false);
+        playedPairs.add(key);
+      }
+    }
+  });
+
+  it('balances White/Black colors without 3-in-a-row streaks in 4-player and 6-player round robins', () => {
+    for (const count of [4, 6]) {
+      const players = createPlayers(count);
+      const histories = new Map<string, ('W' | 'B')[]>();
+      players.forEach((p) => histories.set(p.id, []));
+
+      for (let round = 1; round <= count - 1; round++) {
+        const pairing = engine.generateRound({
+          tournamentId: `rr-colors-${count}`,
+          roundNumber: round,
+          players,
+          pastGames: [],
+          settings: defaultSettings,
+        });
+
+        for (const b of pairing.boards) {
+          histories.get(b.whiteId!)!.push('W');
+          histories.get(b.blackId!)!.push('B');
+        }
+      }
+
+      for (const [_, hist] of histories) {
+        const whites = hist.filter((c) => c === 'W').length;
+        const blacks = hist.filter((c) => c === 'B').length;
+        expect(Math.abs(whites - blacks)).toBeLessThanOrEqual(1);
+        expect(hist.join('')).not.toContain('WWW');
+        expect(hist.join('')).not.toContain('BBB');
+      }
+    }
+  });
 });

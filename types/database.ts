@@ -33,6 +33,8 @@ export type GameResult =
   | 'black_forfeit_win'
   | 'double_forfeit'
   | 'bye'
+  | 'half_point_bye'
+  | 'zero_point_bye'
   | 'unplayed';
 
 export type PlayerStatus = 'active' | 'withdrawn';
@@ -52,13 +54,35 @@ export interface CoArbiterInfo {
   createdAt: string;
 }
 
+export type TieBreakType =
+  | 'buchholz'
+  | 'buchholz_cut1'
+  | 'buchholz_cut2'
+  | 'median_buchholz'
+  | 'sonneborn_berger'
+  | 'wins'
+  | 'direct_encounter'
+  | 'progressive'
+  | 'koya'
+  | 'games_with_black'
+  | 'aroc'
+  | 'aroc_cut1'
+  | 'performance_rating';
+
+export interface PendingResultReport {
+  gameId: string;
+  result: 'white_win' | 'draw' | 'black_win';
+  reportedAt: string;
+}
+
 export interface TournamentSettings {
   winPoints: number;
   drawPoints: number;
   byePoints: number;
   firstRound: 'random' | 'seeded';
-  tieBreaks: Array<'buchholz' | 'buchholz_cut1' | 'median_buchholz' | 'sonneborn_berger' | 'wins' | 'direct_encounter'>;
+  tieBreaks: TieBreakType[];
   allowLateEntry: boolean;
+  accelerated?: boolean;
   registrationToken?: string;
   registrationOpen?: boolean;
   requireCheckIn?: boolean;
@@ -68,6 +92,7 @@ export interface TournamentSettings {
   pendingRegistrations?: any[];
   arbiterInviteToken?: string;
   coArbiters?: CoArbiterInfo[];
+  pendingResultReports?: Record<string, PendingResultReport>;
 }
 
 
@@ -206,6 +231,10 @@ export interface Database {
           name: string;
           rating: number | null;
           club: string | null;
+          fide_id?: string | null;
+          title?: string | null;
+          federation?: string | null;
+          birth_year?: number | null;
           seed: number | null;
           status: PlayerStatus;
           checked_in: boolean;
@@ -221,6 +250,10 @@ export interface Database {
           name: string;
           rating?: number | null;
           club?: string | null;
+          fide_id?: string | null;
+          title?: string | null;
+          federation?: string | null;
+          birth_year?: number | null;
           seed?: number | null;
           status?: PlayerStatus;
           checked_in?: boolean;
@@ -236,6 +269,10 @@ export interface Database {
           name?: string;
           rating?: number | null;
           club?: string | null;
+          fide_id?: string | null;
+          title?: string | null;
+          federation?: string | null;
+          birth_year?: number | null;
           seed?: number | null;
           status?: PlayerStatus;
           checked_in?: boolean;

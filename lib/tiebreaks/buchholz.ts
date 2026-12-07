@@ -1,4 +1,5 @@
 import type { TiebreakContext } from './types';
+import { isByeResult } from '../formats/swiss/byes';
 
 /**
  * Returns array of opponent scores for a player.
@@ -10,8 +11,9 @@ function getOpponentScores(ctx: TiebreakContext): number[] {
 
   for (const g of games) {
     if (g.whiteId !== playerId && g.blackId !== playerId) continue;
+    if (g.result === 'unplayed') continue;
 
-    if (g.result === 'bye' || g.blackId === null) {
+    if (isByeResult(g.result) || g.blackId === null) {
       // Bye: virtual opponent = player's own score
       oppScores.push(scores.get(playerId) ?? 0);
       continue;
@@ -38,6 +40,14 @@ export function computeBuchholzCut1(ctx: TiebreakContext): number {
   // Cut the lowest score
   const minScore = Math.min(...oppScores);
   return oppScores.reduce((sum, score) => sum + score, 0) - minScore;
+}
+
+export function computeBuchholzCut2(ctx: TiebreakContext): number {
+  const oppScores = getOpponentScores(ctx);
+  if (oppScores.length <= 2) return 0;
+
+  oppScores.sort((a, b) => a - b);
+  return oppScores.slice(2).reduce((sum, score) => sum + score, 0);
 }
 
 export function computeMedianBuchholz(ctx: TiebreakContext): number {
