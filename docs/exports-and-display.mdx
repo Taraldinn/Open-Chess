@@ -1,0 +1,14 @@
+---
+title: "Exports & Live Hall Display"
+description: "FIDE TRF16, PGN, CSV exports and projector-ready TV wall display."
+---
+
+## Export Endpoints
+Open **Share & Export** on any public tournament page, or fetch directly:
+
+- **FIDE TRF16 (`.trf`):** `/api/export/<slug>?format=trf` — Generates FIDE `012`–`122` headers and `001` player/round records (`1`, `=`, `0`, `+`, `-`, `F`, `H`, `Z`, `U`).
+- **PGN Skeleton (`.pgn`):** `/api/export/<slug>?format=pgn` — Downloads PGN game headers (`[Event]`, `[Round]`, `[White]`, `[Black]`, `[WhiteElo]`, `[BlackElo]`, `[Result]`) for all paired games.
+- **Standings CSV (`.csv`):** `/api/export/<slug>?format=csv` — Includes FIDE metadata (`Title`, `FIDE_ID`, `Fed`) and all configured tiebreaks.
+
+## Live Wall / TV Display
+Open `/t/<slug>/display` (or click **TV Display** in the Share modal) on a hall projector or TV. It renders current round pairings and top standings side-by-side and auto-refreshes in real time via Supabase Realtime.

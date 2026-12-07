@@ -1,0 +1,29 @@
+---
+title: "Tournament Formats"
+description: "All 7 pairing engines supported by OpenVChess."
+---
+
+## Swiss System (`swiss`)
+Score-bracket pairing powered by **Edmonds-Blossom** minimum-cost matching with:
+- Zero repeat pairings
+- Color-streak and alternation rules (excluding unplayed/forfeit games per FIDE C.04)
+- Optional **Baku Accelerated Pairings** (`settings.accelerated: true`) adding virtual points to the top half of seeded players in early rounds without affecting official standings
+
+## Team Swiss (`team_swiss`)
+- Supports **4 regular boards + up to 2 substitutes** per team.
+- Pairs teams by **Match Points (2-1-0)** and **Game Points** with non-repeating team matchups.
+- Automatically alternates White/Black across Boards 1–4 and assigns 4-board team byes for odd team counts.
+
+## Round Robin & Double Round Robin (`round_robin`, `double_round_robin`)
+- Uses Berger circle tables with balanced White/Black alternation (`|W - B| <= 1`).
+- Mid-tournament withdrawals keep their original table slots as byes so remaining pairings never scramble.
+
+## Knockout & Double Elimination (`knockout`, `double_elimination`)
+- Uses standard seeded bracket ordering (`1v8, 4v5, 2v7, 3v6`) so top seeds meet in the Final.
+- **Double Elimination** tracks 0-loss (Winners Bracket) and 1-loss (Losers Bracket) players through the Grand Final and optional bracket reset.
+
+## Scheveningen (`scheveningen`)
+- Pairs every player in Group/Team A against every player in Group/Team B over `N` rounds with alternating colors.
+
+## Arena (`arena`)
+- Lichess-style matchmaking awarding **2 pts** per win (**4 pts** on a 2+ win fire streak) and **1 pt** per draw while avoiding immediate back-to-back rematches.

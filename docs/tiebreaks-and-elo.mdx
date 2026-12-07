@@ -1,0 +1,25 @@
+---
+title: "FIDE Tiebreaks & Live Elo"
+description: "All 13 FIDE tiebreak systems and live rating change estimation."
+---
+
+Standings are ranked by total **Score** first, followed by your tournament's configured tiebreak order.
+
+| Code | Name | Definition |
+| --- | --- | --- |
+| `buchholz` | Buchholz | Sum of all opponents' final scores (virtual opponent rule for byes). |
+| `buchholz_cut1` | Buchholz Cut-1 | Buchholz with the single lowest opponent score dropped. |
+| `buchholz_cut2` | Buchholz Cut-2 | Buchholz with the two lowest opponent scores dropped. |
+| `median_buchholz` | Median Buchholz | Buchholz with both the highest and lowest opponent scores dropped. |
+| `sonneborn_berger` | Sonneborn-Berger | Sum of defeated opponents' scores + half of drawn opponents' scores. |
+| `direct_encounter` | Direct Encounter | Head-to-head points among tied players (applies when all tied players have met). |
+| `wins` | Most Total Wins | Greater number of OTB/forfeit wins (excludes byes). |
+| `progressive` | Progressive Score | Sum of cumulative running scores after rounds `1..N`. |
+| `koya` | Koya System | Points scored against opponents who achieved 50% or higher. |
+| `games_with_black` | Games with Black | Greater number of OTB games played as Black. |
+| `aroc` | AROC | Average Rating of rated Opponents played over the board. |
+| `aroc_cut1` | AROC Cut-1 | Average Rating of Opponents with the lowest-rated opponent dropped. |
+| `performance_rating` | Performance Rating | FIDE TPR ($R_a + d_p$) over rated OTB games. |
+
+## Live Elo Estimator ($\Delta R$)
+Rated players automatically display a live FIDE-style rating change estimate (`ΔR`, using $K = 10$ for $2400+$ and $K = 20$ otherwise) across played rated games.
