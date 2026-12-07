@@ -29,5 +29,24 @@ export default defineConfig({
       ASSETS: bindings.assets(),
       IMAGES: bindings.images(),
     },
+    observability: {
+      enabled: false,
+      headSamplingRate: 1,
+      redactQueryString: false,
+      logs: {
+        enabled: true,
+        headSamplingRate: 1,
+        invocationLogs: true,
+        persist: true,
+      },
+      traces: {
+        enabled: true,
+        headSamplingRate: 1,
+        persist: true,
+      },
+      issues: {
+        enabled: true,
+      },
+    },
   }),
 });
