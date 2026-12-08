@@ -13,6 +13,8 @@ const tournamentFormatSchema = z.enum([
 
 const tournamentVisibilitySchema = z.enum(['public', 'unlisted', 'private']);
 
+const firstRoundSchema = z.enum(['random', 'seeded']);
+
 const tieBreakSchema = z.enum([
   'buchholz',
   'buchholz_cut1',
@@ -51,7 +53,7 @@ export const createTournamentSchema = z.object({
     winPoints: z.number().default(1),
     drawPoints: z.number().default(0.5),
     byePoints: z.number().default(1),
-    firstRound: z.enum(['random', 'seeded']).default('random'),
+    firstRound: firstRoundSchema.default('random'),
     tieBreaks: z
       .array(tieBreakSchema)
       .default(['buchholz', 'sonneborn_berger', 'wins']),
@@ -79,10 +81,10 @@ export const updateTournamentSchema = z.object({
   venue: z.string().nullable().optional(),
   startDate: z.string().nullable().optional(),
   settings: z.object({
-    winPoints: z.number().default(1),
-    drawPoints: z.number().default(0.5),
-    byePoints: z.number().default(1),
-    firstRound: z.enum(['random', 'seeded']).default('random'),
+    winPoints: z.number().min(0).default(1),
+    drawPoints: z.number().min(0).default(0.5),
+    byePoints: z.number().min(0).default(1),
+    firstRound: firstRoundSchema.default('random'),
     tieBreaks: z
       .array(tieBreakSchema)
       .default(['buchholz', 'sonneborn_berger', 'wins']),

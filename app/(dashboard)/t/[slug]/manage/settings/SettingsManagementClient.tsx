@@ -122,18 +122,22 @@ export function SettingsManagementClient({ tournament }: { tournament: SettingsT
   const [firstRound, setFirstRound] = useState<'random' | 'seeded'>(
     tournament.settings.firstRound ?? 'random'
   );
-  const [winPoints, setWinPoints] = useState<number>(tournament.settings.winPoints ?? 1);
-  const [drawPoints, setDrawPoints] = useState<number>(tournament.settings.drawPoints ?? 0.5);
-  const [byePoints, setByePoints] = useState<number>(tournament.settings.byePoints ?? 1);
+  const [winPointsInput, setWinPointsInput] = useState<string>(
+    String(tournament.settings.winPoints ?? 1)
+  );
+  const [drawPointsInput, setDrawPointsInput] = useState<string>(
+    String(tournament.settings.drawPoints ?? 0.5)
+  );
+  const [byePointsInput, setByePointsInput] = useState<string>(
+    String(tournament.settings.byePoints ?? 1)
+  );
   const [accelerated, setAccelerated] = useState<boolean>(
     Boolean(tournament.settings.accelerated)
   );
 
   // Card 3: Tie-breaks & Registration
   const [tieBreaks, setTieBreaks] = useState<TieBreakType[]>(
-    tournament.settings.tieBreaks && tournament.settings.tieBreaks.length > 0
-      ? tournament.settings.tieBreaks
-      : DEFAULT_TIE_BREAKS
+    tournament.settings.tieBreaks ?? DEFAULT_TIE_BREAKS
   );
   const [allowLateEntry, setAllowLateEntry] = useState<boolean>(
     tournament.settings.allowLateEntry ?? true
@@ -238,6 +242,25 @@ export function SettingsManagementClient({ tournament }: { tournament: SettingsT
       return;
     }
 
+    const parsePointInput = (raw: string): number | null => {
+      if (raw.trim() === '') return null;
+      const num = Number(raw);
+      return Number.isFinite(num) && num >= 0 ? num : null;
+    };
+
+    const parsedWinPoints = parsePointInput(winPointsInput);
+    const parsedDrawPoints = parsePointInput(drawPointsInput);
+    const parsedByePoints = parsePointInput(byePointsInput);
+
+    if (parsedWinPoints === null || parsedDrawPoints === null || parsedByePoints === null) {
+      notify({
+        title: 'Invalid scoring rules',
+        message: 'Win, draw, and bye points must be non-negative numbers.',
+        color: 'red',
+      });
+      return;
+    }
+
     setSaving(true);
     try {
       const payload: UpdateTournamentInput = {
@@ -250,9 +273,9 @@ export function SettingsManagementClient({ tournament }: { tournament: SettingsT
         venue: venue.trim() || null,
         startDate: fromDatetimeLocalValue(startDate),
         settings: {
-          winPoints,
-          drawPoints,
-          byePoints,
+          winPoints: parsedWinPoints,
+          drawPoints: parsedDrawPoints,
+          byePoints: parsedByePoints,
           firstRound,
           tieBreaks,
           allowLateEntry,
@@ -278,10 +301,13 @@ export function SettingsManagementClient({ tournament }: { tournament: SettingsT
         color: 'green',
       });
       router.refresh();
-    } catch (err: any) {
+    } catch (err: unknown) {
       notify({
         title: 'Failed to save settings',
-        message: err?.message || 'An unexpected error occurred while saving settings.',
+        message:
+          err instanceof Error
+            ? err.message
+            : 'An unexpected error occurred while saving settings.',
         color: 'red',
       });
     } finally {
@@ -445,7 +471,6 @@ export function SettingsManagementClient({ tournament }: { tournament: SettingsT
                 id="settings-total-rounds"
                 type="number"
                 min={minRounds}
-                max={50}
                 value={totalRoundsInput}
                 onChange={(e) => setTotalRoundsInput(e.currentTarget.value)}
               />
@@ -461,8 +486,8 @@ export function SettingsManagementClient({ tournament }: { tournament: SettingsT
                 step={0.5}
                 min={0}
                 disabled={isLocked}
-                value={winPoints}
-                onChange={(e) => setWinPoints(Number(e.currentTarget.value))}
+                value={winPointsInput}
+                onChange={(e) => setWinPointsInput(e.currentTarget.value)}
               />
             </div>
 
@@ -474,8 +499,8 @@ export function SettingsManagementClient({ tournament }: { tournament: SettingsT
                 step={0.5}
                 min={0}
                 disabled={isLocked}
-                value={drawPoints}
-                onChange={(e) => setDrawPoints(Number(e.currentTarget.value))}
+                value={drawPointsInput}
+                onChange={(e) => setDrawPointsInput(e.currentTarget.value)}
               />
             </div>
 
@@ -487,8 +512,8 @@ export function SettingsManagementClient({ tournament }: { tournament: SettingsT
                 step={0.5}
                 min={0}
                 disabled={isLocked}
-                value={byePoints}
-                onChange={(e) => setByePoints(Number(e.currentTarget.value))}
+                value={byePointsInput}
+                onChange={(e) => setByePointsInput(e.currentTarget.value)}
               />
             </div>
           </div>
@@ -692,6 +717,7 @@ export function SettingsManagementClient({ tournament }: { tournament: SettingsT
             <Link
               href={publicPath}
               target="_blank"
+              rel="noopener noreferrer"
               className={buttonVariants({ variant: 'outline', size: 'sm' })}
             >
               Open Public Homepage

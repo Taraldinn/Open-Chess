@@ -2,7 +2,10 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowLeftIcon, MonitorIcon } from 'lucide-react';
 import { getTournamentBySlugAction } from '@/lib/actions/tournaments';
+import { verifyUserIsTournamentAdmin } from '@/lib/actions/authGuards';
+import { isPublicHomepageEnabled } from '@/lib/tournament-settings';
 import { computeStandingsEngine } from '@/lib/tiebreaks/engine';
+import { PublicHomepageUnavailable } from '@/components/chess/PublicHomepageUnavailable';
 import { RealtimeListener } from '@/components/chess/RealtimeListener';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
@@ -43,6 +46,10 @@ export default async function TournamentDisplayPage({
   const { slug } = await params;
   const tournament = await getTournamentBySlugAction(slug);
   if (!tournament) notFound();
+
+  if (!isPublicHomepageEnabled(tournament) && !(await verifyUserIsTournamentAdmin(slug))) {
+    return <PublicHomepageUnavailable />;
+  }
 
   const players: PlayerInfo[] = (tournament.players || []).map((p: any) => ({
     id: p.id,

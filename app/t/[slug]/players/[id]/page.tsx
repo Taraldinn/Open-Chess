@@ -14,7 +14,10 @@ import { ColorChip } from '@/components/chess/ColorChip';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { getTournamentBySlugAction } from '@/lib/actions/tournaments';
+import { verifyUserIsTournamentAdmin } from '@/lib/actions/authGuards';
+import { isPublicHomepageEnabled } from '@/lib/tournament-settings';
 import { computeStandingsEngine } from '@/lib/tiebreaks/engine';
+import { PublicHomepageUnavailable } from '@/components/chess/PublicHomepageUnavailable';
 import type { PastGame, PlayerInfo } from '@/lib/formats';
 
 interface Props {
@@ -26,6 +29,10 @@ export default async function PlayerProfilePage({ params }: Props) {
   const tournament = await getTournamentBySlugAction(slug);
 
   if (!tournament) notFound();
+
+  if (!isPublicHomepageEnabled(tournament) && !(await verifyUserIsTournamentAdmin(slug))) {
+    return <PublicHomepageUnavailable />;
+  }
 
   const player = (tournament.players || []).find((p: any) => p.id === id);
   if (!player) notFound();

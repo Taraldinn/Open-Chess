@@ -1,6 +1,26 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { revalidatePath } from 'next/cache';
+import { createClient } from '@/lib/supabase/server';
+import { assertTournamentAdmin } from '@/lib/actions/authGuards';
+import { updateTournamentAction } from '@/lib/actions/tournaments';
 import { updateTournamentSchema } from '@/lib/validations/tournament';
-import { buildTournamentUpdatePayload, isPublicHomepageEnabled } from '@/lib/tournament-settings';
+import {
+  buildTournamentUpdatePayload,
+  isPublicHomepageEnabled,
+  type ExistingTournamentSettings,
+} from '@/lib/tournament-settings';
+
+vi.mock('next/cache', () => ({
+  revalidatePath: vi.fn(),
+}));
+
+vi.mock('@/lib/supabase/server', () => ({
+  createClient: vi.fn(),
+}));
+
+vi.mock('@/lib/actions/authGuards', () => ({
+  assertTournamentAdmin: vi.fn(),
+}));
 
 const baseExisting = {
   format: 'swiss' as const,
@@ -67,6 +87,31 @@ describe('updateTournamentSchema', () => {
 
   it('rejects empty name', () => {
     expect(() => updateTournamentSchema.parse({ ...baseInput, name: 'A' })).toThrow();
+  });
+
+  it('rejects whitespace-only name', () => {
+    expect(() => updateTournamentSchema.parse({ ...baseInput, name: '   ' })).toThrow();
+  });
+
+  it('rejects negative scoring points', () => {
+    expect(() =>
+      updateTournamentSchema.parse({
+        ...baseInput,
+        settings: { ...baseInput.settings, winPoints: -1 },
+      })
+    ).toThrow();
+    expect(() =>
+      updateTournamentSchema.parse({
+        ...baseInput,
+        settings: { ...baseInput.settings, drawPoints: -0.5 },
+      })
+    ).toThrow();
+    expect(() =>
+      updateTournamentSchema.parse({
+        ...baseInput,
+        settings: { ...baseInput.settings, byePoints: -1 },
+      })
+    ).toThrow();
   });
 });
 
@@ -152,6 +197,84 @@ describe('buildTournamentUpdatePayload', () => {
     });
     expect(payload.settings.accelerated).toBe(true);
   });
+
+  it('allows totalRounds equal to current_round', () => {
+    const started = { ...baseExisting, current_round: 3, total_rounds: 5 };
+    const payload = buildTournamentUpdatePayload(started, { ...baseInput, totalRounds: 3 });
+    expect(payload.total_rounds).toBe(3);
+  });
+
+  it('normalizes whitespace-only optional and publicHomepage strings', () => {
+    const payload = buildTournamentUpdatePayload(baseExisting, {
+      ...baseInput,
+      name: '  Spring Open  ',
+      description: '   ',
+      timeControl: '   ',
+      venue: '   ',
+      startDate: '   ',
+      settings: {
+        ...baseInput.settings,
+        publicHomepage: {
+          enabled: true,
+          headline: '   ',
+          announcement: '   ',
+          schedule: '   ',
+          prizes: '   ',
+          contact: '   ',
+        },
+      },
+    });
+    expect(payload.name).toBe('Spring Open');
+    expect(payload.description).toBeNull();
+    expect(payload.time_control).toBeNull();
+    expect(payload.venue).toBeNull();
+    expect(payload.start_date).toBeNull();
+    expect(payload.settings.publicHomepage).toEqual({
+      enabled: true,
+      headline: undefined,
+      announcement: undefined,
+      schedule: undefined,
+      prizes: undefined,
+      contact: undefined,
+    });
+  });
+
+  it('preserves existing publicHomepage when omitted in input', () => {
+    const existingWithHomepage = {
+      ...baseExisting,
+      settings: {
+        ...baseExisting.settings,
+        publicHomepage: {
+          enabled: false,
+          headline: 'Existing Headline',
+        },
+      },
+    };
+    const { publicHomepage: _omitted, ...settingsWithoutHomepage } = baseInput.settings;
+    const payload = buildTournamentUpdatePayload(existingWithHomepage, {
+      ...baseInput,
+      settings: settingsWithoutHomepage,
+    });
+    expect(payload.settings.publicHomepage).toEqual({
+      enabled: false,
+      headline: 'Existing Headline',
+    });
+  });
+
+  it('defaults partial/legacy existing.settings fields during mid-tournament lock checks', () => {
+    const partialStarted = {
+      format: 'swiss' as const,
+      total_rounds: 5,
+      current_round: 1,
+      visibility: 'public' as const,
+      settings: {} as ExistingTournamentSettings,
+    };
+    const payload = buildTournamentUpdatePayload(partialStarted, baseInput);
+    expect(payload.settings.winPoints).toBe(1);
+    expect(payload.settings.drawPoints).toBe(0.5);
+    expect(payload.settings.byePoints).toBe(1);
+    expect(payload.settings.firstRound).toBe('random');
+  });
 });
 
 describe('isPublicHomepageEnabled', () => {
@@ -164,9 +287,79 @@ describe('isPublicHomepageEnabled', () => {
     expect(isPublicHomepageEnabled({ visibility: 'private', settings: baseExisting.settings })).toBe(false);
     expect(
       isPublicHomepageEnabled({
+        visibility: 'private',
+        settings: { ...baseExisting.settings, publicHomepage: { enabled: true } },
+      })
+    ).toBe(false);
+    expect(
+      isPublicHomepageEnabled({
         visibility: 'public',
         settings: { ...baseExisting.settings, publicHomepage: { enabled: false } },
       })
     ).toBe(false);
+  });
+});
+
+describe('updateTournamentAction', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('enforces assertTournamentAdmin before schema validation or DB access', async () => {
+    vi.mocked(assertTournamentAdmin).mockRejectedValue(
+      new Error('Forbidden: You do not have permission to manage this tournament.')
+    );
+
+    await expect(
+      updateTournamentAction('t-1', { ...baseInput, name: '' })
+    ).rejects.toThrow(/Forbidden/);
+    expect(assertTournamentAdmin).toHaveBeenCalledWith('t-1');
+    expect(createClient).not.toHaveBeenCalled();
+  });
+
+  it('updates tournament in DB and revalidates paths', async () => {
+    vi.mocked(assertTournamentAdmin).mockResolvedValue({
+      authorized: true,
+      user: { id: 'u-1' },
+      tournament: {},
+    } as any);
+
+    const singleMock = vi.fn().mockResolvedValue({
+      data: {
+        format: 'swiss',
+        total_rounds: 5,
+        current_round: 0,
+        visibility: 'public',
+        settings: baseExisting.settings,
+        slug: 'spring-open',
+      },
+      error: null,
+    });
+    const selectEqMock = vi.fn().mockReturnValue({ single: singleMock });
+    const selectMock = vi.fn().mockReturnValue({ eq: selectEqMock });
+    const updateEqMock = vi.fn().mockResolvedValue({ error: null });
+    const updateMock = vi.fn().mockReturnValue({ eq: updateEqMock });
+    const fromMock = vi.fn().mockReturnValue({
+      select: selectMock,
+      update: updateMock,
+    });
+
+    vi.mocked(createClient).mockResolvedValue({ from: fromMock } as any);
+
+    const result = await updateTournamentAction('t-1', baseInput);
+
+    expect(result).toEqual({ success: true, slug: 'spring-open' });
+    expect(assertTournamentAdmin).toHaveBeenCalledWith('t-1');
+    expect(updateMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'Updated Open',
+        total_rounds: 5,
+        visibility: 'public',
+      })
+    );
+    expect(updateEqMock).toHaveBeenCalledWith('id', 't-1');
+    expect(revalidatePath).toHaveBeenCalledWith('/t/spring-open');
+    expect(revalidatePath).toHaveBeenCalledWith('/t/spring-open/manage/settings');
+    expect(revalidatePath).toHaveBeenCalledWith('/dashboard');
   });
 });

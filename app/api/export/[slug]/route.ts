@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getTournamentBySlugAction } from '@/lib/actions/tournaments';
+import { verifyUserIsTournamentAdmin } from '@/lib/actions/authGuards';
+import { isPublicHomepageEnabled } from '@/lib/tournament-settings';
 import { computeStandingsEngine } from '@/lib/tiebreaks/engine';
 import { generateTrf16Export } from '@/lib/exports/trf16';
 import { generatePgnExport } from '@/lib/exports/pgn';
@@ -15,6 +17,13 @@ export async function GET(
 
   if (!tournament) {
     return new NextResponse('Tournament not found', { status: 404 });
+  }
+
+  if (!isPublicHomepageEnabled(tournament) && !(await verifyUserIsTournamentAdmin(slug))) {
+    return NextResponse.json(
+      { error: 'Public homepage is not enabled for this tournament.' },
+      { status: 403 }
+    );
   }
 
   const players: PlayerInfo[] = (tournament.players || []).map((p: any) => ({

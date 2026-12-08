@@ -178,8 +178,8 @@ export async function updateTournamentAction(
   tournamentId: string,
   input: UpdateTournamentInput
 ): Promise<{ success: true; slug: string }> {
-  const validated = updateTournamentSchema.parse(input);
   await assertTournamentAdmin(tournamentId);
+  const validated = updateTournamentSchema.parse(input);
   const supabase = (await createClient()) as any;
 
   const { data: existing, error: fetchError } = await supabase

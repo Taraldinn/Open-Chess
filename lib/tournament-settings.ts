@@ -67,16 +67,20 @@ function assertEditableFieldsValid(
     throw new Error('Cannot change tournament format after the first round has started.');
   }
 
-  if (input.settings.firstRound !== existing.settings.firstRound) {
+  const existingFirstRound = existing.settings.firstRound ?? 'random';
+  if (input.settings.firstRound !== existingFirstRound) {
     throw new Error(
       'Cannot change first round pairing method after the first round has started.'
     );
   }
 
+  const existingWinPoints = existing.settings.winPoints ?? 1;
+  const existingDrawPoints = existing.settings.drawPoints ?? 0.5;
+  const existingByePoints = existing.settings.byePoints ?? 1;
   if (
-    input.settings.winPoints !== existing.settings.winPoints ||
-    input.settings.drawPoints !== existing.settings.drawPoints ||
-    input.settings.byePoints !== existing.settings.byePoints
+    input.settings.winPoints !== existingWinPoints ||
+    input.settings.drawPoints !== existingDrawPoints ||
+    input.settings.byePoints !== existingByePoints
   ) {
     throw new Error('Cannot change scoring rules after the first round has started.');
   }
