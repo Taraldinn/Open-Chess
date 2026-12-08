@@ -5,6 +5,7 @@ import { createClient as createSupabaseJsClient } from '@supabase/supabase-js';
 import { headers } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
 import { getCanonicalSiteUrl } from '@/lib/utils/url';
+import { isSmtpConfigured, sendSmtpEmail } from '@/lib/email/smtp';
 import { assertTournamentAdmin } from './authGuards';
 import type { CoArbiterInfo } from '@/types/database';
 
@@ -168,8 +169,17 @@ async function sendArbiterInvitationEmail(params: {
 }): Promise<{ sent: boolean; provider?: string; error?: string }> {
   const { toEmail, tournamentName, role, inviteUrl } = params;
   const roleLabel = role === 'deputy_arbiter' ? 'Deputy Arbiter' : 'Co-Arbiter';
+  const subject = `Arbiter invitation: ${tournamentName}`;
+  const html = `<p>You have been invited as <strong>${roleLabel}</strong> for <strong>${tournamentName}</strong> on OpenVChess.</p><p><a href="${inviteUrl}">Accept Arbiter Invitation</a></p><p>Or copy this link: ${inviteUrl}</p>`;
 
-  // 1. Prefer Resend if configured
+  // 1. Prefer SMTP if configured
+  if (isSmtpConfigured()) {
+    const smtpResult = await sendSmtpEmail({ to: toEmail, subject, html });
+    if (smtpResult.sent) return smtpResult;
+    console.warn('SMTP send failed, trying next provider:', smtpResult.error);
+  }
+
+  // 2. Then Resend if configured
   const resendKey = process.env.RESEND_API_KEY;
   if (resendKey) {
     try {
@@ -183,8 +193,8 @@ async function sendArbiterInvitationEmail(params: {
         body: JSON.stringify({
           from: fromAddress,
           to: [toEmail],
-          subject: `Arbiter invitation: ${tournamentName}`,
-          html: `<p>You have been invited as <strong>${roleLabel}</strong> for <strong>${tournamentName}</strong> on OpenVChess.</p><p><a href="${inviteUrl}">Accept Arbiter Invitation</a></p><p>Or copy this link: ${inviteUrl}</p>`,
+          subject,
+          html,
         }),
       });
       if (res.ok) {
@@ -229,7 +239,7 @@ async function sendArbiterInvitationEmail(params: {
 
   return {
     sent: false,
-    error: 'No email provider configured (set RESEND_API_KEY or enable Supabase Auth email).',
+    error: 'No email provider configured (set SMTP_HOST, RESEND_API_KEY, or enable Supabase Auth email).',
   };
 }
 
