@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server';
 import { getFormatEngine, PairingContext, PastGame, PlayerInfo, TeamInfo } from '@/lib/formats';
 import type { GameResult, RoundStatus, TournamentStatus } from '@/types/database';
 import { assertTournamentAdmin } from './authGuards';
+import { notifyRoundPairings } from './notifications';
 
 export async function startTournamentAction(
   tournamentId: string,
@@ -123,6 +124,12 @@ export async function startTournamentAction(
       },
     } as any)
     .eq('id', tournamentId);
+
+  try {
+    await notifyRoundPairings(tournamentId, 1);
+  } catch (err) {
+    console.warn('Failed to send Round 1 pairing notifications:', err);
+  }
 
   return { success: true, roundNumber: 1, method };
 }
@@ -320,6 +327,12 @@ export async function generateNextRoundAction(
       },
     } as any)
     .eq('id', tournamentId);
+
+  try {
+    await notifyRoundPairings(tournamentId, nextRoundNumber);
+  } catch (err) {
+    console.warn(`Failed to send Round ${nextRoundNumber} pairing notifications:`, err);
+  }
 
   return {
     success: true,

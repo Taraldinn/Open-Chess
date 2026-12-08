@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   pushSubscriptionSchema,
   sendNoticeSchema,
@@ -10,6 +10,58 @@ import {
   sendWebPush,
   type VapidConfig,
 } from '@/lib/notifications/web-push';
+
+const {
+  mockCreateClient,
+  mockAssertTournamentAdmin,
+  mockRevalidatePath,
+  actualWebPushRef,
+} = vi.hoisted(() => ({
+  mockCreateClient: vi.fn(),
+  mockAssertTournamentAdmin: vi.fn(),
+  mockRevalidatePath: vi.fn(),
+  actualWebPushRef: {
+    getVapidConfig: null as null | typeof getVapidConfig,
+    sendWebPush: null as null | typeof sendWebPush,
+  },
+}));
+
+vi.mock('@/lib/supabase/server', () => ({
+  createClient: mockCreateClient,
+}));
+
+vi.mock('@/lib/actions/authGuards', () => ({
+  assertTournamentAdmin: mockAssertTournamentAdmin,
+}));
+
+vi.mock('next/cache', () => ({
+  revalidatePath: mockRevalidatePath,
+}));
+
+vi.mock('@/lib/notifications/web-push', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/notifications/web-push')>();
+  actualWebPushRef.getVapidConfig = actual.getVapidConfig;
+  actualWebPushRef.sendWebPush = actual.sendWebPush;
+  return {
+    ...actual,
+    getVapidConfig: vi.fn((...args: Parameters<typeof actual.getVapidConfig>) =>
+      actual.getVapidConfig(...args)
+    ),
+    sendWebPush: vi.fn((...args: Parameters<typeof actual.sendWebPush>) =>
+      actual.sendWebPush(...args)
+    ),
+  };
+});
+
+import {
+  ensurePlayerPortalTokenAction,
+  generatePortalToken,
+  getPlayerPortalTokensMapAction,
+  getTournamentNoticesAction,
+  getTournamentSubscriberCountAction,
+  notifyRoundPairings,
+  sendTournamentNoticeAction,
+} from '@/lib/actions/notifications';
 
 describe('Notification validation schemas', () => {
   describe('sendNoticeSchema', () => {
@@ -630,5 +682,440 @@ describe('sendWebPush', () => {
         vapid
       )
     ).rejects.toThrow(/record size/);
+  });
+});
+
+interface MockDbState {
+  tournaments?: any[];
+  rounds?: any[];
+  games?: any[];
+  players?: any[];
+  player_portal_tokens?: any[];
+  push_subscriptions?: any[];
+  tournament_notices?: any[];
+}
+
+function createMockSupabase(state: MockDbState) {
+  const inserted: Record<string, any[]> = {};
+  const deleted: Array<{ table: string; filters: Array<[string, any]> }> = [];
+
+  const makeBuilder = (table: string) => {
+    const filters: Array<[string, any]> = [];
+    let mode: 'select' | 'insert' | 'delete' = 'select';
+    let insertPayload: any = null;
+    let selectOptions: any = null;
+
+    const getRows = (): any[] => {
+      const source = ((state as Record<string, any[]>)[table] || []).slice();
+      return source.filter((row) =>
+        filters.every(([key, val]) => {
+          if (Array.isArray(val)) return val.includes(row[key]);
+          return row[key] === val;
+        })
+      );
+    };
+
+    const builder: any = {
+      select: (_cols?: string, opts?: any) => {
+        if (mode === 'select') {
+          selectOptions = opts || null;
+        }
+        return builder;
+      },
+      insert: (payload: any) => {
+        mode = 'insert';
+        insertPayload = payload;
+        const rows = Array.isArray(payload) ? payload : [payload];
+        inserted[table] = [...(inserted[table] || []), ...rows];
+        return builder;
+      },
+      delete: () => {
+        mode = 'delete';
+        return builder;
+      },
+      eq: (col: string, val: any) => {
+        filters.push([col, val]);
+        return builder;
+      },
+      in: (col: string, vals: any[]) => {
+        filters.push([col, vals]);
+        return builder;
+      },
+      order: () => builder,
+      maybeSingle: async () => {
+        if (mode === 'insert') {
+          const row = Array.isArray(insertPayload) ? insertPayload[0] : insertPayload;
+          return { data: { id: 'new-id', ...row }, error: null };
+        }
+        const rows = getRows();
+        return { data: rows[0] ?? null, error: null };
+      },
+      single: async () => {
+        if (mode === 'insert') {
+          const row = Array.isArray(insertPayload) ? insertPayload[0] : insertPayload;
+          return { data: { id: 'notice-1', ...row }, error: null };
+        }
+        const rows = getRows();
+        return { data: rows[0] ?? null, error: rows[0] ? null : { message: 'Not found' } };
+      },
+      then: (resolve: (val: any) => void, reject?: (err: any) => void) => {
+        try {
+          if (mode === 'delete') {
+            deleted.push({ table, filters: [...filters] });
+            return resolve({ data: null, error: null });
+          }
+          if (mode === 'insert') {
+            const rows = Array.isArray(insertPayload) ? insertPayload : [insertPayload];
+            return resolve({ data: rows, error: null });
+          }
+          const rows = getRows();
+          if (selectOptions?.head) {
+            return resolve({ count: rows.length, data: null, error: null });
+          }
+          return resolve({ data: rows, error: null });
+        } catch (err) {
+          if (reject) reject(err);
+        }
+      },
+    };
+
+    return builder;
+  };
+
+  return {
+    from: vi.fn((table: string) => makeBuilder(table)),
+    inserted,
+    deleted,
+  };
+}
+
+describe('Notification server actions', () => {
+  const testVapid: VapidConfig = {
+    publicKey: 'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U',
+    privateKey: 'test-private-key',
+    subject: 'mailto:td@openchess.test',
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    if (actualWebPushRef.getVapidConfig) {
+      vi.mocked(getVapidConfig).mockImplementation(actualWebPushRef.getVapidConfig);
+    }
+    if (actualWebPushRef.sendWebPush) {
+      vi.mocked(sendWebPush).mockImplementation(actualWebPushRef.sendWebPush);
+    }
+  });
+
+  afterEach(() => {
+    if (actualWebPushRef.getVapidConfig) {
+      vi.mocked(getVapidConfig).mockImplementation(actualWebPushRef.getVapidConfig);
+    }
+    if (actualWebPushRef.sendWebPush) {
+      vi.mocked(sendWebPush).mockImplementation(actualWebPushRef.sendWebPush);
+    }
+  });
+
+  it('generatePortalToken generates unique URL-safe pt_ tokens', () => {
+    const t1 = generatePortalToken();
+    const t2 = generatePortalToken();
+    expect(t1).toMatch(/^pt_[a-f0-9]{32}$/);
+    expect(t2).toMatch(/^pt_[a-f0-9]{32}$/);
+    expect(t1).not.toBe(t2);
+  });
+
+  it('ensurePlayerPortalTokenAction returns existing token or creates a new one', async () => {
+    mockAssertTournamentAdmin.mockResolvedValue({
+      authorized: true,
+      user: { id: 'admin-1' },
+      tournament: { id: 't-1', slug: 'spring-open', name: 'Spring Open' },
+    });
+
+    const mockSbExisting = createMockSupabase({
+      player_portal_tokens: [
+        { player_id: 'p-1', tournament_id: 't-1', token: 'pt_existing123' },
+      ],
+    });
+    mockCreateClient.mockResolvedValue(mockSbExisting);
+
+    const existing = await ensurePlayerPortalTokenAction('t-1', 'p-1');
+    expect(existing).toBe('pt_existing123');
+    expect(mockSbExisting.inserted.player_portal_tokens).toBeUndefined();
+
+    const mockSbMissing = createMockSupabase({ player_portal_tokens: [] });
+    mockCreateClient.mockResolvedValue(mockSbMissing);
+
+    const created = await ensurePlayerPortalTokenAction('t-1', 'p-2');
+    expect(created).toMatch(/^pt_[a-f0-9]{32}$/);
+    expect(mockSbMissing.inserted.player_portal_tokens).toHaveLength(1);
+    expect(mockSbMissing.inserted.player_portal_tokens[0]).toMatchObject({
+      player_id: 'p-2',
+      tournament_id: 't-1',
+      token: created,
+    });
+  });
+
+  it('getPlayerPortalTokensMapAction returns a player_id -> token map', async () => {
+    mockAssertTournamentAdmin.mockResolvedValue({
+      authorized: true,
+      user: { id: 'admin-1' },
+      tournament: { id: 't-1', slug: 'spring-open', name: 'Spring Open' },
+    });
+    mockCreateClient.mockResolvedValue(
+      createMockSupabase({
+        player_portal_tokens: [
+          { player_id: 'p-1', tournament_id: 't-1', token: 'pt_1' },
+          { player_id: 'p-2', tournament_id: 't-1', token: 'pt_2' },
+        ],
+      })
+    );
+
+    const map = await getPlayerPortalTokensMapAction('t-1');
+    expect(map).toEqual({ 'p-1': 'pt_1', 'p-2': 'pt_2' });
+  });
+
+  it('sendTournamentNoticeAction inserts notice, sends pushes, prunes 410s, and revalidates paths', async () => {
+    mockAssertTournamentAdmin.mockResolvedValue({
+      authorized: true,
+      user: { id: 'admin-1' },
+      tournament: { id: 't-1', slug: 'spring-open', name: 'Spring Open' },
+    });
+
+    const mockSb = createMockSupabase({
+      push_subscriptions: [
+        {
+          id: 'sub-1',
+          tournament_id: 't-1',
+          player_id: 'p-1',
+          endpoint: 'https://push.example/ok',
+          p256dh: 'key-1',
+          auth: 'auth-1',
+        },
+        {
+          id: 'sub-2',
+          tournament_id: 't-1',
+          player_id: 'p-2',
+          endpoint: 'https://push.example/gone',
+          p256dh: 'key-2',
+          auth: 'auth-2',
+        },
+      ],
+      player_portal_tokens: [
+        { player_id: 'p-1', tournament_id: 't-1', token: 'pt_p1' },
+        { player_id: 'p-2', tournament_id: 't-1', token: 'pt_p2' },
+      ],
+    });
+    mockCreateClient.mockResolvedValue(mockSb);
+    vi.mocked(getVapidConfig).mockReturnValue(testVapid);
+    vi.mocked(sendWebPush).mockImplementation(async (target) => {
+      if (target.endpoint.endsWith('/gone')) {
+        return { ok: false, gone: true, status: 410 };
+      }
+      return { ok: true, status: 201 };
+    });
+
+    const result = await sendTournamentNoticeAction('t-1', {
+      title: 'Lunch Break',
+      body: 'Round 2 resumes at 14:00.',
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.sentCount).toBe(1);
+    expect(result.prunedCount).toBe(1);
+    expect(mockSb.inserted.tournament_notices).toEqual([
+      {
+        tournament_id: 't-1',
+        title: 'Lunch Break',
+        body: 'Round 2 resumes at 14:00.',
+        created_by: 'admin-1',
+      },
+    ]);
+    expect(vi.mocked(sendWebPush)).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(sendWebPush)).toHaveBeenCalledWith(
+      { endpoint: 'https://push.example/ok', p256dh: 'key-1', auth: 'auth-1' },
+      expect.objectContaining({
+        title: 'Lunch Break',
+        body: 'Round 2 resumes at 14:00.',
+        url: '/t/spring-open/my/pt_p1',
+      }),
+      testVapid
+    );
+    expect(mockSb.deleted).toEqual([
+      {
+        table: 'push_subscriptions',
+        filters: [
+          ['tournament_id', 't-1'],
+          ['endpoint', ['https://push.example/gone']],
+        ],
+      },
+    ]);
+    expect(mockRevalidatePath).toHaveBeenCalledWith('/t/spring-open');
+    expect(mockRevalidatePath).toHaveBeenCalledWith('/t/spring-open/manage/notices');
+  });
+
+  it('sendTournamentNoticeAction succeeds without throwing when VAPID config is missing', async () => {
+    mockAssertTournamentAdmin.mockResolvedValue({
+      authorized: true,
+      user: { id: 'admin-1' },
+      tournament: { id: 't-1', slug: 'spring-open', name: 'Spring Open' },
+    });
+    const mockSb = createMockSupabase({});
+    mockCreateClient.mockResolvedValue(mockSb);
+    vi.mocked(getVapidConfig).mockReturnValue(null);
+
+    const result = await sendTournamentNoticeAction('t-1', {
+      title: 'Schedule Update',
+      body: 'Doors open at 09:00.',
+    });
+
+    expect(result.success).toBe(true);
+    expect(result.sentCount).toBe(0);
+    expect(vi.mocked(sendWebPush)).not.toHaveBeenCalled();
+    expect(mockRevalidatePath).toHaveBeenCalledWith('/t/spring-open');
+  });
+
+  it('getTournamentNoticesAction and getTournamentSubscriberCountAction return expected data', async () => {
+    mockAssertTournamentAdmin.mockResolvedValue({
+      authorized: true,
+      user: { id: 'admin-1' },
+      tournament: { id: 't-1', slug: 'spring-open', name: 'Spring Open' },
+    });
+    mockCreateClient.mockResolvedValue(
+      createMockSupabase({
+        tournament_notices: [
+          { id: 'n-1', tournament_id: 't-1', title: 'Notice 1', body: 'Body 1' },
+        ],
+        push_subscriptions: [
+          { id: 's-1', tournament_id: 't-1', player_id: 'p-1' },
+          { id: 's-2', tournament_id: 't-1', player_id: 'p-2' },
+        ],
+      })
+    );
+
+    const notices = await getTournamentNoticesAction('t-1');
+    const count = await getTournamentSubscriberCountAction('t-1');
+
+    expect(notices).toHaveLength(1);
+    expect(count).toBe(2);
+  });
+
+  it('notifyRoundPairings sends White, Black, and Bye notifications and prunes 410s', async () => {
+    const mockSb = createMockSupabase({
+      tournaments: [{ id: 't-1', name: 'Spring Open', slug: 'spring-open' }],
+      rounds: [{ id: 'r-2', tournament_id: 't-1', number: 2 }],
+      games: [
+        {
+          id: 'g-1',
+          tournament_id: 't-1',
+          round_id: 'r-2',
+          board: 1,
+          white_id: 'p-1',
+          black_id: 'p-2',
+          result: 'unplayed',
+        },
+        {
+          id: 'g-2',
+          tournament_id: 't-1',
+          round_id: 'r-2',
+          board: 2,
+          white_id: 'p-3',
+          black_id: null,
+          result: 'bye',
+        },
+      ],
+      players: [
+        { id: 'p-1', tournament_id: 't-1', name: 'Alice', rating: 1900 },
+        { id: 'p-2', tournament_id: 't-1', name: 'Bob', rating: 1800 },
+        { id: 'p-3', tournament_id: 't-1', name: 'Charlie', rating: 1700 },
+      ],
+      player_portal_tokens: [
+        { player_id: 'p-1', tournament_id: 't-1', token: 'pt_alice' },
+        { player_id: 'p-2', tournament_id: 't-1', token: 'pt_bob' },
+        { player_id: 'p-3', tournament_id: 't-1', token: 'pt_charlie' },
+      ],
+      push_subscriptions: [
+        {
+          id: 'sub-1',
+          tournament_id: 't-1',
+          player_id: 'p-1',
+          endpoint: 'https://push.example/alice',
+          p256dh: 'k1',
+          auth: 'a1',
+        },
+        {
+          id: 'sub-2',
+          tournament_id: 't-1',
+          player_id: 'p-2',
+          endpoint: 'https://push.example/bob-gone',
+          p256dh: 'k2',
+          auth: 'a2',
+        },
+        {
+          id: 'sub-3',
+          tournament_id: 't-1',
+          player_id: 'p-3',
+          endpoint: 'https://push.example/charlie',
+          p256dh: 'k3',
+          auth: 'a3',
+        },
+      ],
+    });
+    mockCreateClient.mockResolvedValue(mockSb);
+    vi.mocked(getVapidConfig).mockReturnValue(testVapid);
+    vi.mocked(sendWebPush).mockImplementation(async (target) => {
+      if (target.endpoint.endsWith('-gone')) {
+        return { ok: false, gone: true, status: 404 };
+      }
+      return { ok: true, status: 201 };
+    });
+
+    await notifyRoundPairings('t-1', 2);
+
+    expect(vi.mocked(sendWebPush)).toHaveBeenCalledTimes(3);
+    expect(vi.mocked(sendWebPush)).toHaveBeenCalledWith(
+      { endpoint: 'https://push.example/alice', p256dh: 'k1', auth: 'a1' },
+      expect.objectContaining({
+        title: 'Round 2 Pairing — Spring Open',
+        body: 'Board 1 · White vs Bob (1800)',
+        url: '/t/spring-open/my/pt_alice',
+      }),
+      testVapid
+    );
+    expect(vi.mocked(sendWebPush)).toHaveBeenCalledWith(
+      { endpoint: 'https://push.example/bob-gone', p256dh: 'k2', auth: 'a2' },
+      expect.objectContaining({
+        title: 'Round 2 Pairing — Spring Open',
+        body: 'Board 1 · Black vs Alice (1900)',
+        url: '/t/spring-open/my/pt_bob',
+      }),
+      testVapid
+    );
+    expect(vi.mocked(sendWebPush)).toHaveBeenCalledWith(
+      { endpoint: 'https://push.example/charlie', p256dh: 'k3', auth: 'a3' },
+      expect.objectContaining({
+        title: 'Round 2 Pairing — Spring Open',
+        body: 'You have a Bye in Round 2.',
+        url: '/t/spring-open/my/pt_charlie',
+      }),
+      testVapid
+    );
+    expect(mockSb.deleted).toEqual([
+      {
+        table: 'push_subscriptions',
+        filters: [
+          ['tournament_id', 't-1'],
+          ['endpoint', ['https://push.example/bob-gone']],
+        ],
+      },
+    ]);
+  });
+
+  it('notifyRoundPairings returns early when VAPID is missing and never throws on errors', async () => {
+    vi.mocked(getVapidConfig).mockReturnValue(null);
+    await expect(notifyRoundPairings('t-1', 1)).resolves.toBeUndefined();
+    expect(mockCreateClient).not.toHaveBeenCalled();
+
+    vi.mocked(getVapidConfig).mockReturnValue(testVapid);
+    mockCreateClient.mockRejectedValue(new Error('DB connection failed'));
+    await expect(notifyRoundPairings('t-1', 1)).resolves.toBeUndefined();
   });
 });
