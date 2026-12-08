@@ -13,7 +13,7 @@ import {
 } from '@/lib/notifications/web-push';
 import { sendNoticeSchema, type SendNoticeInput } from '@/lib/validations/notifications';
 import { isSmtpConfigured } from '@/lib/email/smtp';
-import { buildNoticeEmail, sendEmailBatch } from '@/lib/email/notice';
+import { buildNoticeEmail, buildPortalLinkEmail, sendEmailBatch } from '@/lib/email/notice';
 import { resolveEmailRecipients } from '@/lib/email/recipients';
 import { ensurePortalTokens } from '@/lib/email/portalTokens';
 import { getRequestOrigin } from '@/lib/utils/origin';
@@ -364,4 +364,87 @@ export async function getNoticeAudienceInfoAction(tournamentId: string): Promise
     })),
     smtpConfigured: isSmtpConfigured(),
   };
+}
+
+export async function getPlayerEmailIdsAction(tournamentId: string): Promise<string[]> {
+  await assertTournamentAdmin(tournamentId);
+  const supabase = (await createClient()) as any;
+
+  const { data, error } = await supabase
+    .from('participant_contacts')
+    .select('player_id')
+    .eq('tournament_id', tournamentId);
+  if (error) throw new Error(error.message);
+
+  return (data || []).map((c: any) => c.player_id).filter((id: string | null): id is string => !!id);
+}
+
+export async function emailPlayerPortalLinksAction(
+  tournamentId: string,
+  playerIds: string[]
+): Promise<{
+  sent: number;
+  failed: { to: string; error: string }[];
+  skippedNoEmail: number;
+  smtpConfigured: boolean;
+}> {
+  const { tournament } = await assertTournamentAdmin(tournamentId);
+  const supabase = (await createClient()) as any;
+  const ids = Array.from(new Set(playerIds));
+
+  if (!isSmtpConfigured()) {
+    return { sent: 0, failed: [], skippedNoEmail: 0, smtpConfigured: false };
+  }
+  if (ids.length === 0) {
+    return { sent: 0, failed: [], skippedNoEmail: 0, smtpConfigured: true };
+  }
+
+  const { data: players, error: playersErr } = await supabase
+    .from('players')
+    .select('id, name')
+    .eq('tournament_id', tournamentId)
+    .in('id', ids);
+  if (playersErr) throw new Error(playersErr.message);
+  if ((players || []).length !== ids.length) {
+    throw new Error('Some selected participants are not in this tournament.');
+  }
+
+  const { data: contacts, error: contactsErr } = await supabase
+    .from('participant_contacts')
+    .select('player_id, email')
+    .eq('tournament_id', tournamentId)
+    .in('player_id', ids);
+  if (contactsErr) throw new Error(contactsErr.message);
+
+  const emailByPlayerId = new Map<string, string>();
+  for (const c of contacts || []) {
+    if (c.player_id && c.email) emailByPlayerId.set(c.player_id, c.email);
+  }
+
+  const targets = (players as { id: string; name: string }[]).filter((p) =>
+    emailByPlayerId.has(p.id)
+  );
+  const skippedNoEmail = ids.length - targets.length;
+  if (targets.length === 0) {
+    return { sent: 0, failed: [], skippedNoEmail, smtpConfigured: true };
+  }
+
+  const tokens = await ensurePortalTokens(
+    supabase,
+    tournamentId,
+    targets.map((p) => p.id)
+  );
+  const origin = await getRequestOrigin();
+  const batch = await sendEmailBatch(
+    targets.map((p) => ({
+      to: emailByPlayerId.get(p.id)!,
+      ...buildPortalLinkEmail({
+        tournamentName: tournament.name,
+        playerName: p.name,
+        portalUrl: `${origin}/t/${tournament.slug}/my/${tokens[p.id]}`,
+      }),
+    }))
+  );
+
+  return { sent: batch.sent, failed: batch.failed, skippedNoEmail, smtpConfigured: true };
 }
