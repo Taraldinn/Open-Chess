@@ -28,11 +28,6 @@ export default defineConfig({
       ...responseStore.applicationWorker.env,
       ASSETS: bindings.assets(),
       IMAGES: bindings.images(),
-      // Non-secret SMTP settings. SMTP_USER and SMTP_PASS are secrets set in the dashboard.
-      SMTP_HOST: bindings.text("postal.mimentbd.com"),
-      SMTP_PORT: bindings.text("587"),
-      SMTP_SECURE: bindings.text("false"),
-      SMTP_FROM: bindings.text("Bengal Swiss <hello@mimentbd.com>"),
     },
     observability: {
       enabled: false,
