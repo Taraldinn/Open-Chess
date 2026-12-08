@@ -44,7 +44,7 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}) {
       if (fail) return { data: null, error: { message: fail.message }, count: null };
       const rows = getTable(table);
       if (op === 'insert' || op === 'upsert') {
-        const out = inserted.map((r) => ({ id: r.id ?? randomUUID(), ...r }));
+        const out: Row[] = inserted.map((r) => ({ id: r.id ?? randomUUID(), ...r }));
         if (op === 'upsert') {
           for (const r of out) {
             const idx = rows.findIndex(
