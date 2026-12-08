@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import { assertTournamentAdmin } from './authGuards';
-import { generatePortalToken } from './notifications';
+import { generatePortalToken } from '@/lib/notifications/dispatch';
 
 const addPlayerSchema = z.object({
   tournamentId: z.string().uuid(),

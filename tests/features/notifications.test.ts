@@ -55,13 +55,15 @@ vi.mock('@/lib/notifications/web-push', async (importOriginal) => {
 
 import {
   ensurePlayerPortalTokenAction,
-  generatePortalToken,
   getPlayerPortalTokensMapAction,
   getTournamentNoticesAction,
   getTournamentSubscriberCountAction,
-  notifyRoundPairings,
   sendTournamentNoticeAction,
 } from '@/lib/actions/notifications';
+import {
+  generatePortalToken,
+  notifyRoundPairings,
+} from '@/lib/notifications/dispatch';
 
 describe('Notification validation schemas', () => {
   describe('sendNoticeSchema', () => {
@@ -831,6 +833,7 @@ describe('Notification server actions', () => {
     });
 
     const mockSbExisting = createMockSupabase({
+      players: [{ id: 'p-1', tournament_id: 't-1' }],
       player_portal_tokens: [
         { player_id: 'p-1', tournament_id: 't-1', token: 'pt_existing123' },
       ],
@@ -841,7 +844,10 @@ describe('Notification server actions', () => {
     expect(existing).toBe('pt_existing123');
     expect(mockSbExisting.inserted.player_portal_tokens).toBeUndefined();
 
-    const mockSbMissing = createMockSupabase({ player_portal_tokens: [] });
+    const mockSbMissing = createMockSupabase({
+      players: [{ id: 'p-2', tournament_id: 't-1' }],
+      player_portal_tokens: [],
+    });
     mockCreateClient.mockResolvedValue(mockSbMissing);
 
     const created = await ensurePlayerPortalTokenAction('t-1', 'p-2');
@@ -852,6 +858,15 @@ describe('Notification server actions', () => {
       tournament_id: 't-1',
       token: created,
     });
+
+    const mockSbForeignPlayer = createMockSupabase({
+      players: [{ id: 'p-other', tournament_id: 't-other' }],
+      player_portal_tokens: [],
+    });
+    mockCreateClient.mockResolvedValue(mockSbForeignPlayer);
+    await expect(ensurePlayerPortalTokenAction('t-1', 'p-other')).rejects.toThrow(
+      /not found in this tournament/i
+    );
   });
 
   it('getPlayerPortalTokensMapAction returns a player_id -> token map', async () => {
