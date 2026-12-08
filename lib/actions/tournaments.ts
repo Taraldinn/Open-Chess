@@ -220,3 +220,48 @@ export async function updateTournamentAction(
 
   return { success: true, slug: existing.slug };
 }
+
+export async function deleteTournamentAction(
+  tournamentId: string,
+  confirmName: string
+): Promise<{ success: true }> {
+  const supabase = (await createClient()) as any;
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    throw new Error('Unauthorized: Authentication required.');
+  }
+
+  const { data: tournament, error: fetchError } = await supabase
+    .from('tournaments')
+    .select('id, owner_id, slug, name')
+    .eq('id', tournamentId)
+    .single();
+
+  if (fetchError || !tournament) {
+    throw new Error('Tournament not found');
+  }
+  if (tournament.owner_id !== user.id) {
+    throw new Error('Forbidden: Only the tournament owner can delete it.');
+  }
+  if (confirmName.trim() !== tournament.name) {
+    throw new Error('Tournament name does not match. Deletion cancelled.');
+  }
+
+  const { error: deleteError } = await supabase
+    .from('tournaments')
+    .delete()
+    .eq('id', tournamentId);
+
+  if (deleteError) {
+    console.error('Supabase delete tournament error:', deleteError.message);
+    throw new Error(deleteError.message);
+  }
+
+  revalidatePath(`/t/${tournament.slug}`);
+  revalidatePath('/dashboard');
+
+  return { success: true };
+}

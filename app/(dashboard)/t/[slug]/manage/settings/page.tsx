@@ -2,7 +2,9 @@ import { notFound, redirect } from 'next/navigation';
 import { getTournamentBySlugAction } from '@/lib/actions/tournaments';
 import { verifyUserIsTournamentAdmin } from '@/lib/actions/authGuards';
 import { TournamentManageHeader } from '@/components/tournament/TournamentManageHeader';
+import { createClient } from '@/lib/supabase/server';
 import { SettingsManagementClient } from './SettingsManagementClient';
+import { DeleteTournamentCard } from './DeleteTournamentCard';
 
 interface Props {
   params: Promise<{ slug: string }>;
@@ -19,6 +21,12 @@ export default async function ManageSettingsPage({ params }: Props) {
   if (!tournament) {
     notFound();
   }
+
+  const supabase = (await createClient()) as any;
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  const isOwner = Boolean(user && tournament.owner_id === user.id);
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6">
@@ -47,6 +55,12 @@ export default async function ManageSettingsPage({ params }: Props) {
           settings: tournament.settings ?? {},
         }}
       />
+
+      {isOwner && (
+        <div className="pb-8">
+          <DeleteTournamentCard tournamentId={tournament.id} tournamentName={tournament.name} />
+        </div>
+      )}
     </div>
   );
 }

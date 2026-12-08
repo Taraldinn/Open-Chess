@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { ArrowLeftIcon, BellIcon, ExternalLinkIcon, FlameIcon, SettingsIcon, ShieldCheckIcon, UsersIcon } from 'lucide-react';
+import { ArrowLeftIcon, BellIcon, ExternalLinkIcon, FlameIcon, LayoutDashboardIcon, SettingsIcon, ShieldCheckIcon, UsersIcon } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -28,6 +28,7 @@ export function TournamentManageHeader({
   const router = useRouter();
 
   const getActiveTab = () => {
+    if (pathname.endsWith('/manage') || pathname.endsWith('/manage/')) return 'overview';
     if (pathname.includes('/manage/teams')) return 'teams';
     if (pathname.includes('/manage/rounds')) return 'rounds';
     if (pathname.includes('/manage/arbiters')) return 'arbiters';
@@ -78,9 +79,15 @@ export function TournamentManageHeader({
         </div>
       </div>
 
-      <Tabs value={getActiveTab()} onValueChange={(val) => router.push(`/t/${slug}/manage/${val}`)}>
+      <Tabs value={getActiveTab()} onValueChange={(val) =>
+          router.push(val === 'overview' ? `/t/${slug}/manage` : `/t/${slug}/manage/${val}`)
+        }>
         <div className="max-w-full overflow-x-auto border-b">
           <TabsList variant="line" className="w-max">
+            <TabsTrigger value="overview" className="px-3 pb-2">
+              <LayoutDashboardIcon />
+              Overview
+            </TabsTrigger>
             {format === 'team_swiss' ? (
               <TabsTrigger value="teams" className="px-3 pb-2">
                 <UsersIcon />
