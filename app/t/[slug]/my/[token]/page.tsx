@@ -66,7 +66,19 @@ function buildPortalGameItem(
   let outcomeTone: PortalGameItem['outcomeTone'] = 'unplayed';
   let points: number | null = null;
 
-  if (isBye) {
+  if (game.result === 'half_point_bye') {
+    outcomeText = '0.5 (Half-point Bye)';
+    outcomeTone = 'bye';
+    points = scoring.drawPoints;
+  } else if (game.result === 'zero_point_bye') {
+    outcomeText = '0 (Zero-point Bye)';
+    outcomeTone = 'bye';
+    points = 0;
+  } else if (game.result === 'double_forfeit') {
+    outcomeText = '0F - 0F';
+    outcomeTone = 'loss';
+    points = 0;
+  } else if (isBye) {
     outcomeText = '1 - 0 (Bye)';
     outcomeTone = 'bye';
     points = scoring.byePoints;
@@ -157,6 +169,8 @@ export default async function PrivatePlayerPortalPage({ params }: Props) {
 
   for (const r of sortedRounds) {
     const isVisibleRound = r.status === 'published' || r.status === 'completed';
+    if (!isVisibleRound) continue;
+
     for (const g of r.games || []) {
       allGames.push({
         id: g.id,
@@ -167,7 +181,7 @@ export default async function PrivatePlayerPortalPage({ params }: Props) {
         result: g.result,
       });
 
-      if (isVisibleRound && (g.white_id === player.id || g.black_id === player.id)) {
+      if (g.white_id === player.id || g.black_id === player.id) {
         visiblePlayerGames.push({
           id: g.id,
           roundNumber: r.number,

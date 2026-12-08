@@ -157,8 +157,6 @@ export function PushNotificationCard({
 
     try {
       const endpoint = subscription.endpoint;
-      await subscription.unsubscribe();
-
       const response = await fetch('/api/push/subscribe', {
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
@@ -168,11 +166,12 @@ export function PushNotificationCard({
         }),
       });
 
-      if (!response.ok) {
+      if (!response.ok && response.status !== 404) {
         const body = await response.json().catch(() => null);
         throw new Error(body?.error || 'Failed to remove push subscription.');
       }
 
+      await subscription.unsubscribe();
       setSubscription(null);
     } catch (err) {
       setError(
