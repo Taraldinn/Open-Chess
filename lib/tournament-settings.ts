@@ -81,7 +81,8 @@ function assertEditableFieldsValid(
     throw new Error('Cannot change scoring rules after the first round has started.');
   }
 
-  if (Boolean(input.settings.accelerated) !== Boolean(existing.settings.accelerated)) {
+  const nextAccelerated = input.settings.accelerated ?? existing.settings.accelerated;
+  if (Boolean(nextAccelerated) !== Boolean(existing.settings.accelerated)) {
     throw new Error(
       'Cannot change accelerated pairings after the first round has started.'
     );

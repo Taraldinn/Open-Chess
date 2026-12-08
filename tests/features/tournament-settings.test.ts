@@ -138,6 +138,20 @@ describe('buildTournamentUpdatePayload', () => {
       buildTournamentUpdatePayload(started, { ...baseInput, totalRounds: 2 })
     ).toThrow(/current round/i);
   });
+
+  it('preserves accelerated when omitted during an in-progress update', () => {
+    const startedAccelerated = {
+      ...baseExisting,
+      current_round: 2,
+      settings: { ...baseExisting.settings, accelerated: true },
+    };
+    const { accelerated: _omitted, ...settingsWithoutAccelerated } = baseInput.settings;
+    const payload = buildTournamentUpdatePayload(startedAccelerated, {
+      ...baseInput,
+      settings: settingsWithoutAccelerated,
+    });
+    expect(payload.settings.accelerated).toBe(true);
+  });
 });
 
 describe('isPublicHomepageEnabled', () => {
