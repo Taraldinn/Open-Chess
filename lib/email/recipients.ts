@@ -1,3 +1,10 @@
+/** A single, plain address: no whitespace, commas, semicolons or angle brackets. */
+export function isDeliverableEmail(email: string): boolean {
+  return (
+    email.length <= 254 && /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email)
+  );
+}
+
 export type EmailRule = 'off' | 'fallback' | 'all';
 
 export interface EmailRecipient {
@@ -41,7 +48,7 @@ export function resolveEmailRecipients(
     for (const player of audience) {
       if (rule === 'fallback' && subscribedPlayerIds.has(player.id)) continue;
       const email = emailByPlayerId[player.id]?.trim();
-      if (!email) {
+      if (!email || !isDeliverableEmail(email)) {
         skippedNoEmail++;
         continue;
       }

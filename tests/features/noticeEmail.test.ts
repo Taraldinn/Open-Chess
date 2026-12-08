@@ -30,8 +30,9 @@ const P1 = '21111111-1111-4111-8111-111111111111';
 const P2 = '22222222-1111-4111-8111-111111111111';
 const P3 = '23333333-1111-4111-8111-111111111111';
 
-function setup() {
+function setup(failures: { table: string; op: 'select'; message: string }[] = []) {
   const fake = createFakeSupabase({
+    failures,
     tables: {
       tournaments: [{ id: TID, slug: 'open', name: 'Open' }],
       players: [
@@ -147,6 +148,30 @@ describe('sendTournamentNoticeAction email delivery', () => {
     expect(res.emailFailed).toEqual([{ to: 'bo@x.com', error: 'mailbox full' }]);
     expect(fake.tables.tournament_notices[0].email_sent_count).toBe(1);
     expect(fake.tables.tournament_notices[0].email_rule).toBe('all');
+  });
+});
+
+describe('sendTournamentNoticeAction email failure reporting', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockConfigured.mockReturnValue(true);
+    mockSend.mockResolvedValue({ sent: true });
+  });
+
+  it('reports emailError and does not claim players have no address when the contacts lookup fails', async () => {
+    const fake = setup([{ table: 'participant_contacts', op: 'select', message: 'relation does not exist' }]);
+    const res = await sendTournamentNoticeAction(TID, { title: 'Hi', body: 'Hello', emailRule: 'all' });
+    expect(res.emailError).toMatch(/relation does not exist/);
+    expect(res.emailSent).toBe(0);
+    expect(res.emailSkippedNoAddress).toBe(0);
+    expect(mockSend).not.toHaveBeenCalled();
+    expect(fake.tables.tournament_notices).toHaveLength(1);
+  });
+
+  it('has no emailError on a clean send', async () => {
+    setup();
+    const res = await sendTournamentNoticeAction(TID, { title: 'Hi', body: 'Hello', emailRule: 'all' });
+    expect(res.emailError).toBeNull();
   });
 });
 

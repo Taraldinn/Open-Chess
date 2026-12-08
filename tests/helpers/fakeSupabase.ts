@@ -8,6 +8,8 @@ export interface FakeSupabaseOptions {
   /** Make a given op on a table fail with this message. */
   failures?: { table: string; op: Op; message: string }[];
   user?: { id: string } | null;
+  /** Tables whose insert().select() returns rows in reverse order (Postgres gives no RETURNING order guarantee). */
+  reverseInsertReturn?: string[];
 }
 
 /**
@@ -54,7 +56,8 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}) {
             else rows.push(r);
           }
         } else rows.push(...out);
-        return finish(selectCols !== null ? out : null);
+        const returned = options.reverseInsertReturn?.includes(table) ? out.slice().reverse() : out;
+        return finish(selectCols !== null ? returned : null);
       }
       const matched = rows.filter((r) => filters.every((f) => f(r)));
       if (op === 'update') {

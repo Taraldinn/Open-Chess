@@ -373,20 +373,27 @@ export async function acceptAllRegistrationsAction(tournamentId: string) {
     .eq('tournament_id', tournamentId);
 
   let currentSeed = (count ?? 0) + 1;
-  const newPlayerRows = pending.map((r: any) => ({
-    tournament_id: tournamentId,
-    name: r.name,
-    rating: r.rating,
-    club: r.club,
-    seed: currentSeed++,
-    status: 'active' as const,
-    checked_in: false,
-  }));
+  // Seeds are unique per new player, so they pair inserted rows back to their registration
+  // even if the database returns the rows in a different order.
+  const registrationIdBySeed = new Map<number, string>();
+  const newPlayerRows = pending.map((r: any) => {
+    const seed = currentSeed++;
+    registrationIdBySeed.set(seed, r.id);
+    return {
+      tournament_id: tournamentId,
+      name: r.name,
+      rating: r.rating,
+      club: r.club,
+      seed,
+      status: 'active' as const,
+      checked_in: false,
+    };
+  });
 
   const { data: insertedPlayers, error: insErr } = await supabase
     .from('players')
     .insert(newPlayerRows)
-    .select('id');
+    .select('id, seed');
   if (insErr) {
     throw new Error(insErr.message);
   }
@@ -394,10 +401,10 @@ export async function acceptAllRegistrationsAction(tournamentId: string) {
   if (insertedPlayers && insertedPlayers.length > 0) {
     await linkContactsToPlayers(
       supabase,
-      insertedPlayers.map((p: { id: string }, i: number) => ({
-        registrationId: pending[i].id,
-        playerId: p.id,
-      }))
+      insertedPlayers.flatMap((p: { id: string; seed: number }) => {
+        const registrationId = registrationIdBySeed.get(p.seed);
+        return registrationId ? [{ registrationId, playerId: p.id }] : [];
+      })
     );
     try {
       const tokenRows = insertedPlayers.map((p: { id: string }) => ({

@@ -77,6 +77,22 @@ import {
 import { addPlayerAction } from '@/lib/actions/players';
 import { publishRoundAction } from '@/lib/actions/rounds';
 
+describe('formatCustomNoticeNotification markdown bodies', () => {
+  it('sends plain text no longer than 300 characters so the push payload stays small', () => {
+    const body = '**Round 2** moved to [room B](https://x.test)\n![map](https://cdn.test/a.png)\n' + 'x'.repeat(9000);
+    const payload = formatCustomNoticeNotification({
+      slug: 'open',
+      portalToken: 'pt_1',
+      title: 'Update',
+      body,
+    });
+    expect(payload.body.length).toBeLessThanOrEqual(300);
+    expect(payload.body).not.toContain('**');
+    expect(payload.body).not.toContain('![');
+    expect(payload.body.startsWith('Round 2 moved to room B')).toBe(true);
+  });
+});
+
 describe('Notification validation schemas', () => {
   describe('sendNoticeSchema', () => {
     it('accepts a valid notice and trims surrounding whitespace', () => {

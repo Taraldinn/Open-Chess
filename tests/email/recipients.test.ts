@@ -81,4 +81,15 @@ describe('resolveEmailRecipients', () => {
     });
     expect(r.recipients).toHaveLength(1);
   });
+
+  it('ignores stored contact emails that are not a single valid address', () => {
+    const r = resolveEmailRecipients({
+      ...base,
+      rule: 'all',
+      subscribedPlayerIds: new Set(),
+      emailByPlayerId: { p1: 'a@x.com, b@y.com', p2: 'bo@x.com', p3: 'has space@x.com' },
+    });
+    expect(r.recipients).toEqual([{ email: 'bo@x.com', playerId: 'p2' }]);
+    expect(r.skippedNoEmail).toBe(2);
+  });
 });

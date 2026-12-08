@@ -4,6 +4,8 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   experimental: {
     agentUpgrade: 'security',
+    // Notice images upload through a server action; allow the 5 MB image limit plus overhead.
+    serverActions: { bodySizeLimit: '6mb' },
   },
 };
 

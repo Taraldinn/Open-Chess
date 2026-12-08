@@ -64,3 +64,7 @@ Exact toolbar buttons and styling; email template layout; batching/concurrency f
 - Default rule is A (fallback only).
 - Custom-address recipients are capped at 50 per notice.
 - Markdown editor is custom, not a library.
+
+## Deployment note
+Apply `supabase/migrations/20261210000000_notice_email.sql` and deploy the matching app code together. New code without the migration breaks notice sending (unknown `email_rule` column), drops registration emails, and fails image uploads. Old code with the migration writes emails back to the public registrations table. The migration also strips emails already sitting in `tournaments.settings.pendingRegistrations`.
+

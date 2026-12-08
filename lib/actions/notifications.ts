@@ -14,7 +14,7 @@ import {
 import { sendNoticeSchema, type SendNoticeInput } from '@/lib/validations/notifications';
 import { isSmtpConfigured } from '@/lib/email/smtp';
 import { buildNoticeEmail, buildPortalLinkEmail, sendEmailBatch } from '@/lib/email/notice';
-import { resolveEmailRecipients } from '@/lib/email/recipients';
+import { isDeliverableEmail, resolveEmailRecipients } from '@/lib/email/recipients';
 import { ensurePortalTokens } from '@/lib/email/portalTokens';
 import { getRequestOrigin } from '@/lib/utils/origin';
 import { assertTournamentAdmin } from './authGuards';
@@ -230,11 +230,16 @@ export async function sendTournamentNoticeAction(
   let emailSent = 0;
   let emailFailed: { to: string; error: string }[] = [];
   let emailSkippedNoAddress = 0;
+  let emailError: string | null = null;
 
   const wantsEmail = validated.emailRule !== 'off' || validated.extraEmails.length > 0;
   if (wantsEmail && emailConfigured) {
     try {
-      const [{ data: playerRows }, { data: contactRows }, { data: subRows }] = await Promise.all([
+      const [
+        { data: playerRows, error: playersLookupErr },
+        { data: contactRows, error: contactsLookupErr },
+        { data: subRows, error: subsLookupErr },
+      ] = await Promise.all([
         supabase.from('players').select('id, name').eq('tournament_id', tournamentId),
         supabase
           .from('participant_contacts')
@@ -242,6 +247,9 @@ export async function sendTournamentNoticeAction(
           .eq('tournament_id', tournamentId),
         supabase.from('push_subscriptions').select('player_id').eq('tournament_id', tournamentId),
       ]);
+
+      const lookupErr = playersLookupErr || contactsLookupErr || subsLookupErr;
+      if (lookupErr) throw new Error(lookupErr.message);
 
       const emailByPlayerId: Record<string, string> = {};
       for (const c of contactRows || []) {
@@ -287,8 +295,9 @@ export async function sendTournamentNoticeAction(
           .eq('id', notice.id);
         notice.email_sent_count = emailSent;
       }
-    } catch (err) {
+    } catch (err: any) {
       console.warn('Error dispatching notice emails:', err);
+      emailError = err?.message || 'Email delivery failed.';
     }
   }
 
@@ -304,6 +313,7 @@ export async function sendTournamentNoticeAction(
     emailSent,
     emailFailed,
     emailSkippedNoAddress,
+    emailError,
   };
 }
 
@@ -349,12 +359,19 @@ export async function getNoticeAudienceInfoAction(tournamentId: string): Promise
 
   const [{ data: players, error: pErr }, { data: contacts }, { data: subs }] = await Promise.all([
     supabase.from('players').select('id').eq('tournament_id', tournamentId),
-    supabase.from('participant_contacts').select('player_id').eq('tournament_id', tournamentId),
+    supabase
+      .from('participant_contacts')
+      .select('player_id, email')
+      .eq('tournament_id', tournamentId),
     supabase.from('push_subscriptions').select('player_id').eq('tournament_id', tournamentId),
   ]);
   if (pErr) throw new Error(pErr.message);
 
-  const withEmail = new Set((contacts || []).map((c: any) => c.player_id));
+  const withEmail = new Set(
+    (contacts || [])
+      .filter((c: any) => c.email && isDeliverableEmail(String(c.email).trim()))
+      .map((c: any) => c.player_id)
+  );
   const withPush = new Set((subs || []).map((s: any) => s.player_id));
   return {
     players: (players || []).map((p: any) => ({
@@ -372,7 +389,7 @@ export async function getPlayerEmailIdsAction(tournamentId: string): Promise<str
 
   const { data, error } = await supabase
     .from('participant_contacts')
-    .select('player_id')
+    .select('player_id, email')
     .eq('tournament_id', tournamentId);
   if (error) {
     // Only drives button state on the players page; never block that page on it.
@@ -380,7 +397,9 @@ export async function getPlayerEmailIdsAction(tournamentId: string): Promise<str
     return [];
   }
 
-  return (data || []).map((c: any) => c.player_id).filter((id: string | null): id is string => !!id);
+  return (data || [])
+    .filter((c: any) => c.player_id && c.email && isDeliverableEmail(String(c.email).trim()))
+    .map((c: any) => c.player_id as string);
 }
 
 export async function emailPlayerPortalLinksAction(
@@ -422,7 +441,9 @@ export async function emailPlayerPortalLinksAction(
 
   const emailByPlayerId = new Map<string, string>();
   for (const c of contacts || []) {
-    if (c.player_id && c.email) emailByPlayerId.set(c.player_id, c.email);
+    if (c.player_id && c.email && isDeliverableEmail(String(c.email).trim())) {
+      emailByPlayerId.set(c.player_id, String(c.email).trim());
+    }
   }
 
   const targets = (players as { id: string; name: string }[]).filter((p) =>

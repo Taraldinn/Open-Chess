@@ -20,8 +20,9 @@ import {
 
 const TID = '11111111-1111-4111-8111-111111111111';
 
-function setup(extra: Record<string, any[]> = {}) {
+function setup(extra: Record<string, any[]> = {}, reverseInsertReturn: string[] = []) {
   const fake = createFakeSupabase({
+    reverseInsertReturn,
     tables: {
       tournaments: [{ id: TID, name: 'Open', slug: 'open', status: 'draft', settings: {} }],
       ...extra,
@@ -86,6 +87,28 @@ describe('registration email capture', () => {
         { id: 'c2', tournament_id: TID, registration_id: 'reg-2', player_id: null, email: 'bo@example.com' },
       ],
     });
+    await acceptAllRegistrationsAction(TID);
+    for (const c of fake.tables.participant_contacts) {
+      const reg = fake.tables.tournament_registrations.find((r) => r.id === c.registration_id)!;
+      const player = fake.tables.players.find((p) => p.id === c.player_id)!;
+      expect(player.name).toBe(reg.name);
+    }
+  });
+
+  it('acceptAll links each contact to the right player even if inserted rows come back in a different order', async () => {
+    const fake = setup(
+      {
+        tournament_registrations: [
+          { id: 'reg-1', tournament_id: TID, name: 'Ada', status: 'pending', created_at: '2026-01-01' },
+          { id: 'reg-2', tournament_id: TID, name: 'Bo', status: 'pending', created_at: '2026-01-02' },
+        ],
+        participant_contacts: [
+          { id: 'c1', tournament_id: TID, registration_id: 'reg-1', player_id: null, email: 'ada@example.com' },
+          { id: 'c2', tournament_id: TID, registration_id: 'reg-2', player_id: null, email: 'bo@example.com' },
+        ],
+      },
+      ['players']
+    );
     await acceptAllRegistrationsAction(TID);
     for (const c of fake.tables.participant_contacts) {
       const reg = fake.tables.tournament_registrations.find((r) => r.id === c.registration_id)!;

@@ -113,6 +113,16 @@ describe('emailPlayerPortalLinksAction', () => {
     await expect(emailPlayerPortalLinksAction(TID, [P1])).rejects.toThrow('Unauthorized');
     await expect(getPlayerEmailIdsAction(TID)).rejects.toThrow('Unauthorized');
   });
+
+  it('treats a stored contact that is not a single valid address as no email', async () => {
+    const fake = setup();
+    fake.tables.participant_contacts.find((c) => c.player_id === P1)!.email =
+      'ada@x.com, attacker@evil.test';
+    const res = await emailPlayerPortalLinksAction(TID, [P1]);
+    expect(res.sent).toBe(0);
+    expect(res.skippedNoEmail).toBe(1);
+    expect(mockSend).not.toHaveBeenCalled();
+  });
 });
 
 describe('getPlayerEmailIdsAction', () => {

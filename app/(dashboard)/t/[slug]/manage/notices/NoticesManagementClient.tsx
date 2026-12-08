@@ -190,18 +190,23 @@ export function NoticesManagementClient({
           : 'all participants';
 
       const emailFailedCount = res.emailFailed?.length ?? 0;
-      const emailNote =
-        res.emailSent > 0 || emailFailedCount > 0
-          ? ` Emailed ${res.emailSent}${emailFailedCount > 0 ? `, ${emailFailedCount} failed` : ''}.`
-          : '';
+      const emailNote = res.emailError
+        ? ` Email was not sent: ${res.emailError}`
+        : (res.emailSent > 0 || emailFailedCount > 0
+            ? ` Emailed ${res.emailSent}${emailFailedCount > 0 ? `, ${emailFailedCount} failed` : ''}.`
+            : '') +
+          (res.emailSkippedNoAddress > 0
+            ? ` ${res.emailSkippedNoAddress} had no email address.`
+            : '');
+      const emailProblem = emailFailedCount > 0 || Boolean(res.emailError);
 
       notify({
-        title: emailFailedCount > 0 ? 'Notice sent, some emails failed' : 'Notice sent',
+        title: emailProblem ? 'Notice sent, but email had problems' : 'Notice sent',
         message:
           (res.sentCount > 0
             ? `Sent to ${audienceText}, pushed to ${res.sentCount} subscribed ${res.sentCount === 1 ? 'device' : 'devices'}.`
             : `Notice published for ${audienceText}.`) + emailNote,
-        color: emailFailedCount > 0 ? 'orange' : 'green',
+        color: emailProblem ? 'orange' : 'green',
       });
     } catch (err: any) {
       const msg = err?.message || 'Could not send notification.';
