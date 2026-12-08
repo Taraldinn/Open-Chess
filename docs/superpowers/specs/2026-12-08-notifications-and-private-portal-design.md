@@ -14,7 +14,7 @@ Allow tournament organizers to send custom notifications to all participants, gi
   - Automatic personalized matchup/bye push notifications when rounds are generated (`startTournamentAction`, `generateNextRoundAction`, `generateRoundManualAction`).
 - **Non-Goals:**
   - Third-party push providers (FCM/OneSignal) or native app wrappers.
-  - SMS or email notifications.
+  - SMS notifications (email delivery was added later; see `2026-12-09-sending-mail-design.md`).
 
 ## Architecture & Key Decisions
 1. **Database (`supabase/migrations/20261208000000_notifications.sql`)**:
