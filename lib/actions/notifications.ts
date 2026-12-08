@@ -107,6 +107,27 @@ export async function sendTournamentNoticeAction(
   const validated = sendNoticeSchema.parse(input);
   const supabase = (await createClient()) as any;
 
+  // null = all participants; otherwise only these players receive the notice.
+  let recipientIds: string[] | null = null;
+  if (validated.recipientMode === 'selected') {
+    const uniqueIds = Array.from(new Set(validated.playerIds));
+    const { data: validPlayers, error: playersErr } = await supabase
+      .from('players')
+      .select('id')
+      .eq('tournament_id', tournamentId)
+      .in('id', uniqueIds);
+
+    if (playersErr) {
+      throw new Error(playersErr.message);
+    }
+
+    const validSet = new Set((validPlayers || []).map((p: any) => p.id));
+    if (uniqueIds.some((id) => !validSet.has(id))) {
+      throw new Error('Some selected participants are not in this tournament.');
+    }
+    recipientIds = uniqueIds;
+  }
+
   const { data: notice, error: insertErr } = await supabase
     .from('tournament_notices')
     .insert({
@@ -114,6 +135,7 @@ export async function sendTournamentNoticeAction(
       title: validated.title,
       body: validated.body,
       created_by: user.id,
+      recipient_player_ids: recipientIds,
     })
     .select()
     .single();
@@ -128,12 +150,17 @@ export async function sendTournamentNoticeAction(
   const vapid = getVapidConfig();
   if (vapid) {
     try {
-      const { data: subscriptions } = await supabase
+      const { data: allSubscriptions } = await supabase
         .from('push_subscriptions')
         .select('id, player_id, endpoint, p256dh, auth')
         .eq('tournament_id', tournamentId);
 
-      if (subscriptions && subscriptions.length > 0) {
+      const recipientSet = recipientIds ? new Set(recipientIds) : null;
+      const subscriptions = (allSubscriptions || []).filter(
+        (sub: any) => !recipientSet || recipientSet.has(sub.player_id)
+      );
+
+      if (subscriptions.length > 0) {
         const { data: tokenRows } = await supabase
           .from('player_portal_tokens')
           .select('player_id, token')

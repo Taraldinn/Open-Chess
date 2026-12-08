@@ -43,18 +43,30 @@ const isAllowedPushEndpoint = (value: string): boolean => {
   }
 };
 
-export const sendNoticeSchema = z.object({
-  title: z
-    .string()
-    .trim()
-    .min(2, 'Title must be at least 2 characters')
-    .max(120, 'Title must be at most 120 characters'),
-  body: z
-    .string()
-    .trim()
-    .min(2, 'Message must be at least 2 characters')
-    .max(2000, 'Message must be at most 2000 characters'),
-});
+export const sendNoticeSchema = z
+  .object({
+    title: z
+      .string()
+      .trim()
+      .min(2, 'Title must be at least 2 characters')
+      .max(120, 'Title must be at most 120 characters'),
+    body: z
+      .string()
+      .trim()
+      .min(2, 'Message must be at least 2 characters')
+      .max(2000, 'Message must be at most 2000 characters'),
+    recipientMode: z.enum(['all', 'selected']).default('all'),
+    playerIds: z.array(z.string().uuid('Invalid participant id')).max(1000).default([]),
+  })
+  .superRefine((val, ctx) => {
+    if (val.recipientMode === 'selected' && val.playerIds.length === 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['playerIds'],
+        message: 'Select at least one participant',
+      });
+    }
+  });
 
 export const pushSubscriptionSchema = z.object({
   token: z
@@ -90,5 +102,5 @@ export const pushSubscriptionSchema = z.object({
   }),
 });
 
-export type SendNoticeInput = z.infer<typeof sendNoticeSchema>;
+export type SendNoticeInput = z.input<typeof sendNoticeSchema>;
 export type PushSubscriptionInput = z.infer<typeof pushSubscriptionSchema>;

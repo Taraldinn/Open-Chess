@@ -98,6 +98,8 @@ export interface TournamentNoticeRow {
   body: string;
   created_by: string | null;
   created_at: string;
+  /** null = sent to all participants; otherwise only these player ids. */
+  recipient_player_ids: string[] | null;
 }
 
 export interface PushSubscriptionRow {
@@ -475,6 +477,7 @@ export interface Database {
           body: string;
           created_by?: string | null;
           created_at?: string;
+          recipient_player_ids?: string[] | null;
         };
         Update: {
           id?: string;

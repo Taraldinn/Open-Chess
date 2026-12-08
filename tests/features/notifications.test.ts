@@ -90,8 +90,30 @@ describe('Notification validation schemas', () => {
         expect(result.data).toEqual({
           title: 'Round 3 Starting Soon',
           body: 'Please take your seats at boards 1–12 within 5 minutes.',
+          recipientMode: 'all',
+          playerIds: [],
         });
       }
+    });
+
+    it('requires at least one participant when sending to selected players', () => {
+      const playerId = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
+      expect(
+        sendNoticeSchema.safeParse({
+          title: 'Board change',
+          body: 'Board 4 moved to room B.',
+          recipientMode: 'selected',
+          playerIds: [],
+        }).success
+      ).toBe(false);
+      expect(
+        sendNoticeSchema.safeParse({
+          title: 'Board change',
+          body: 'Board 4 moved to room B.',
+          recipientMode: 'selected',
+          playerIds: [playerId],
+        }).success
+      ).toBe(true);
     });
 
     it('rejects empty or too-short title', () => {
@@ -1011,6 +1033,7 @@ describe('Notification server actions', () => {
         title: 'Lunch Break',
         body: 'Round 2 resumes at 14:00.',
         created_by: 'admin-1',
+        recipient_player_ids: null,
       },
     ]);
     expect(vi.mocked(sendWebPush)).toHaveBeenCalledTimes(2);

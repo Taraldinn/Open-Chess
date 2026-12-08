@@ -48,6 +48,10 @@ export default async function ManageNoticesPage({ params }: Props) {
         }}
         initialNotices={notices}
         initialSubscriberCount={subscriberCount}
+        players={(tournament.players ?? []).map((p: { id: string; name: string }) => ({
+          id: p.id,
+          name: p.name,
+        }))}
       />
     </div>
   );
