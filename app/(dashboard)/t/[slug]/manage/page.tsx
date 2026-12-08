@@ -1,18 +1,8 @@
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
-import {
-  BellIcon,
-  ExternalLinkIcon,
-  FlameIcon,
-  SettingsIcon,
-  ShieldCheckIcon,
-  UsersIcon,
-} from 'lucide-react';
 import { getTournamentBySlugAction } from '@/lib/actions/tournaments';
 import { verifyUserIsTournamentAdmin } from '@/lib/actions/authGuards';
 import { TournamentManageHeader } from '@/components/tournament/TournamentManageHeader';
-import { buttonVariants } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
 interface Props {
   params: Promise<{ slug: string }>;
@@ -35,39 +25,34 @@ export default async function ManageOverviewPage({ params }: Props) {
   const draftRounds = rounds.filter((r) => r.status === 'draft').length;
 
   const base = `/t/${slug}/manage`;
-  const actions = [
+  const sections = [
     {
       href: `${base}/${isTeam ? 'teams' : 'players'}`,
-      icon: UsersIcon,
       title: isTeam ? 'Teams' : 'Players',
-      description: `${activePlayers} active ${activePlayers === 1 ? 'player' : 'players'} registered.`,
+      status: `${activePlayers} active ${activePlayers === 1 ? 'player' : 'players'}`,
     },
     {
       href: `${base}/rounds`,
-      icon: FlameIcon,
       title: 'Rounds & results',
-      description:
+      status:
         draftRounds > 0
-          ? `${draftRounds} draft round${draftRounds === 1 ? '' : 's'} waiting to be published.`
-          : `Round ${tournament.current_round} of ${tournament.total_rounds}. Pair rounds and enter results.`,
+          ? `${draftRounds} draft ${draftRounds === 1 ? 'round' : 'rounds'} to publish`
+          : `Round ${tournament.current_round} of ${tournament.total_rounds}`,
     },
     {
       href: `${base}/arbiters`,
-      icon: ShieldCheckIcon,
       title: 'Arbiters',
-      description: 'Invite co-arbiters and manage who can run this tournament.',
+      status: 'Co-arbiters and access',
     },
     {
       href: `${base}/notices`,
-      icon: BellIcon,
       title: 'Notices',
-      description: 'Send notifications to everyone with a private player link.',
+      status: 'Announce to players',
     },
     {
       href: `${base}/settings`,
-      icon: SettingsIcon,
-      title: 'Configuration',
-      description: 'Edit name, format, rounds, scoring, tie-breaks, visibility and homepage.',
+      title: 'Settings',
+      status: 'Format, rounds, scoring, visibility',
     },
   ];
 
@@ -82,34 +67,19 @@ export default async function ManageOverviewPage({ params }: Props) {
         totalRounds={tournament.total_rounds}
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {actions.map(({ href, icon: Icon, title, description }) => (
-          <Link key={href} href={href} className="group">
-            <Card className="h-full transition-colors group-hover:border-primary/60">
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Icon className="size-4" />
-                  {title}
-                </CardTitle>
-                <CardDescription>{description}</CardDescription>
-              </CardHeader>
-            </Card>
-          </Link>
+      <ul className="divide-y rounded-lg border">
+        {sections.map(({ href, title, status }) => (
+          <li key={href}>
+            <Link
+              href={href}
+              className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 px-4 py-3 transition-colors hover:bg-muted/50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+            >
+              <span className="font-medium">{title}</span>
+              <span className="text-sm tabular-nums text-muted-foreground">{status}</span>
+            </Link>
+          </li>
         ))}
-      </div>
-
-      <Card className="mt-4">
-        <CardContent className="flex flex-wrap items-center gap-2 pt-6">
-          <Link href={`/t/${slug}`} target="_blank" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
-            Public page
-            <ExternalLinkIcon />
-          </Link>
-          <Link href={`/t/${slug}/register`} target="_blank" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
-            Registration form
-            <ExternalLinkIcon />
-          </Link>
-        </CardContent>
-      </Card>
+      </ul>
     </div>
   );
 }
