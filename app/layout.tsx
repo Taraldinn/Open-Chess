@@ -1,5 +1,6 @@
 import './globals.css';
 
+import type { Metadata, Viewport } from 'next';
 import { Space_Grotesk } from 'next/font/google';
 import { Navbar } from '@/components/navigation/Navbar';
 import { Footer } from '@/components/navigation/Footer';
@@ -10,17 +11,23 @@ import { cn } from '@/lib/utils';
 
 const spaceGrotesk = Space_Grotesk({ subsets: ['latin'], variable: '--font-sans' });
 
-export const viewport = {
+export const viewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
 };
 
-export const metadata = {
+export const metadata: Metadata = {
   authors: [{ name: 'Taraldinn', url: 'https://github.com/Taraldinn' }],
   creator: 'Taraldinn',
   title: 'OpenVChess — Chess Tournament Manager',
   description:
     'Create and run Swiss, Round Robin, and Knockout chess tournaments with live pairings and standings.',
+  manifest: '/manifest.webmanifest',
+  appleWebApp: {
+    capable: true,
+    title: 'Open Chess',
+    statusBarStyle: 'default',
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
