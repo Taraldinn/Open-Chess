@@ -12,6 +12,11 @@ import {
   sendWebPush,
 } from '@/lib/notifications/web-push';
 import { sendNoticeSchema, type SendNoticeInput } from '@/lib/validations/notifications';
+import { isSmtpConfigured } from '@/lib/email/smtp';
+import { buildNoticeEmail, sendEmailBatch } from '@/lib/email/notice';
+import { resolveEmailRecipients } from '@/lib/email/recipients';
+import { ensurePortalTokens } from '@/lib/email/portalTokens';
+import { getRequestOrigin } from '@/lib/utils/origin';
 import { assertTournamentAdmin } from './authGuards';
 
 export async function ensurePlayerPortalTokenAction(
@@ -136,6 +141,7 @@ export async function sendTournamentNoticeAction(
       body: validated.body,
       created_by: user.id,
       recipient_player_ids: recipientIds,
+      email_rule: validated.emailRule,
     })
     .select()
     .single();
@@ -219,6 +225,73 @@ export async function sendTournamentNoticeAction(
     }
   }
 
+  // Email delivery: participants per the chosen rule, plus custom addresses.
+  const emailConfigured = isSmtpConfigured();
+  let emailSent = 0;
+  let emailFailed: { to: string; error: string }[] = [];
+  let emailSkippedNoAddress = 0;
+
+  const wantsEmail = validated.emailRule !== 'off' || validated.extraEmails.length > 0;
+  if (wantsEmail && emailConfigured) {
+    try {
+      const [{ data: playerRows }, { data: contactRows }, { data: subRows }] = await Promise.all([
+        supabase.from('players').select('id, name').eq('tournament_id', tournamentId),
+        supabase
+          .from('participant_contacts')
+          .select('player_id, email')
+          .eq('tournament_id', tournamentId),
+        supabase.from('push_subscriptions').select('player_id').eq('tournament_id', tournamentId),
+      ]);
+
+      const emailByPlayerId: Record<string, string> = {};
+      for (const c of contactRows || []) {
+        if (c.player_id && c.email) emailByPlayerId[c.player_id] = c.email;
+      }
+
+      const { recipients, skippedNoEmail } = resolveEmailRecipients({
+        rule: validated.emailRule,
+        audiencePlayerIds: recipientIds,
+        players: playerRows || [],
+        emailByPlayerId,
+        subscribedPlayerIds: new Set((subRows || []).map((r: any) => r.player_id)),
+        extraEmails: validated.extraEmails,
+      });
+      emailSkippedNoAddress = skippedNoEmail;
+
+      if (recipients.length > 0) {
+        const origin = await getRequestOrigin();
+        const tokens = await ensurePortalTokens(
+          supabase,
+          tournamentId,
+          recipients.flatMap((r) => (r.playerId ? [r.playerId] : []))
+        );
+        const items = recipients.map((r) => {
+          const token = r.playerId ? tokens[r.playerId] : null;
+          const built = buildNoticeEmail({
+            tournamentName: tournament.name,
+            title: validated.title,
+            bodyMarkdown: validated.body,
+            portalUrl: token ? `${origin}/t/${tournament.slug}/my/${token}` : null,
+          });
+          return { to: r.email, ...built };
+        });
+        const batch = await sendEmailBatch(items);
+        emailSent = batch.sent;
+        emailFailed = batch.failed;
+      }
+
+      if (notice?.id) {
+        await supabase
+          .from('tournament_notices')
+          .update({ email_sent_count: emailSent })
+          .eq('id', notice.id);
+        notice.email_sent_count = emailSent;
+      }
+    } catch (err) {
+      console.warn('Error dispatching notice emails:', err);
+    }
+  }
+
   revalidatePath(`/t/${tournament.slug}`);
   revalidatePath(`/t/${tournament.slug}/manage/notices`);
 
@@ -227,6 +300,10 @@ export async function sendTournamentNoticeAction(
     notice,
     sentCount,
     prunedCount,
+    emailConfigured,
+    emailSent,
+    emailFailed,
+    emailSkippedNoAddress,
   };
 }
 
@@ -261,4 +338,30 @@ export async function getTournamentSubscriberCountAction(
   }
 
   return count ?? 0;
+}
+
+export async function getNoticeAudienceInfoAction(tournamentId: string): Promise<{
+  players: { id: string; hasEmail: boolean; hasPush: boolean }[];
+  smtpConfigured: boolean;
+}> {
+  await assertTournamentAdmin(tournamentId);
+  const supabase = (await createClient()) as any;
+
+  const [{ data: players, error: pErr }, { data: contacts }, { data: subs }] = await Promise.all([
+    supabase.from('players').select('id').eq('tournament_id', tournamentId),
+    supabase.from('participant_contacts').select('player_id').eq('tournament_id', tournamentId),
+    supabase.from('push_subscriptions').select('player_id').eq('tournament_id', tournamentId),
+  ]);
+  if (pErr) throw new Error(pErr.message);
+
+  const withEmail = new Set((contacts || []).map((c: any) => c.player_id));
+  const withPush = new Set((subs || []).map((s: any) => s.player_id));
+  return {
+    players: (players || []).map((p: any) => ({
+      id: p.id,
+      hasEmail: withEmail.has(p.id),
+      hasPush: withPush.has(p.id),
+    })),
+    smtpConfigured: isSmtpConfigured(),
+  };
 }

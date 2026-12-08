@@ -54,9 +54,14 @@ export const sendNoticeSchema = z
       .string()
       .trim()
       .min(2, 'Message must be at least 2 characters')
-      .max(2000, 'Message must be at most 2000 characters'),
+      .max(10000, 'Message must be at most 10000 characters'),
     recipientMode: z.enum(['all', 'selected']).default('all'),
     playerIds: z.array(z.string().uuid('Invalid participant id')).max(1000).default([]),
+    emailRule: z.enum(['off', 'fallback', 'all']).default('fallback'),
+    extraEmails: z
+      .array(z.string().trim().email('Invalid email address'))
+      .max(50, 'At most 50 additional email addresses')
+      .default([]),
   })
   .superRefine((val, ctx) => {
     if (val.recipientMode === 'selected' && val.playerIds.length === 0) {

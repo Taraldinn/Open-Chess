@@ -92,6 +92,8 @@ describe('Notification validation schemas', () => {
           body: 'Please take your seats at boards 1–12 within 5 minutes.',
           recipientMode: 'all',
           playerIds: [],
+          emailRule: 'fallback',
+          extraEmails: [],
         });
       }
     });
@@ -148,10 +150,10 @@ describe('Notification validation schemas', () => {
       ).toBe(false);
     });
 
-    it('rejects body exceeding 2000 characters', () => {
+    it('rejects body exceeding 10000 characters', () => {
       const result = sendNoticeSchema.safeParse({
         title: 'Valid title',
-        body: 'x'.repeat(2001),
+        body: 'x'.repeat(10001),
       });
       expect(result.success).toBe(false);
     });
@@ -1034,6 +1036,7 @@ describe('Notification server actions', () => {
         body: 'Round 2 resumes at 14:00.',
         created_by: 'admin-1',
         recipient_player_ids: null,
+        email_rule: 'fallback',
       },
     ]);
     expect(vi.mocked(sendWebPush)).toHaveBeenCalledTimes(2);
