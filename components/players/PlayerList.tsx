@@ -10,6 +10,7 @@ import {
   CircleIcon,
   Link2Icon,
   Loader2Icon,
+  MailIcon,
   MoreVerticalIcon,
   PencilIcon,
   PlayIcon,
@@ -49,7 +50,10 @@ import {
   togglePlayerCheckInAction,
   checkInAllAction,
 } from '@/lib/actions/players';
-import { ensurePlayerPortalTokenAction } from '@/lib/actions/notifications';
+import {
+  emailPlayerPortalLinksAction,
+  ensurePlayerPortalTokenAction,
+} from '@/lib/actions/notifications';
 import { BulkImportModal } from './BulkImportModal';
 import { EditPlayerModal } from './EditPlayerModal';
 import { useRouter } from 'next/navigation';
@@ -63,6 +67,8 @@ export interface PlayerItem {
   status: 'active' | 'withdrawn';
   checked_in?: boolean;
   portal_token?: string | null;
+  /** True when the organizer has an email on file for this player (never exposes the address). */
+  has_email?: boolean;
 }
 
 interface PlayerListProps {
@@ -104,6 +110,50 @@ export function PlayerList({
   const [portalTokens, setPortalTokens] = useState<Record<string, string>>({});
   const [copyingPlayerId, setCopyingPlayerId] = useState<string | null>(null);
   const [copiedPlayerId, setCopiedPlayerId] = useState<string | null>(null);
+
+  const [emailingIds, setEmailingIds] = useState<string[]>([]);
+
+  const emailLinks = async (targets: PlayerItem[]) => {
+    const ids = targets.map((t) => t.id);
+    setEmailingIds((prev) => [...prev, ...ids]);
+    try {
+      const res = await emailPlayerPortalLinksAction(tournamentId, ids);
+      if (!res.smtpConfigured) {
+        notify({
+          title: 'Email is not set up',
+          message: 'SMTP is not configured on this server, so no links were sent.',
+          color: 'orange',
+        });
+        return;
+      }
+      const failed = res.failed.length;
+      const parts = [`Sent ${res.sent} ${res.sent === 1 ? 'link' : 'links'}`];
+      if (res.skippedNoEmail > 0) parts.push(`${res.skippedNoEmail} skipped (no email)`);
+      if (failed > 0) parts.push(`${failed} failed`);
+      notify({
+        title: failed > 0 ? 'Some links could not be sent' : 'Private links emailed',
+        message: parts.join(', ') + '.',
+        color: failed > 0 ? 'orange' : 'green',
+      });
+    } catch (err: any) {
+      notify({
+        title: 'Could not email links',
+        message: err?.message || 'Failed to send private links.',
+        color: 'red',
+      });
+    } finally {
+      setEmailingIds((prev) => prev.filter((id) => !ids.includes(id)));
+    }
+  };
+
+  const handleEmailAllLinks = async () => {
+    const targets = players.filter((p) => p.has_email);
+    if (targets.length === 0) return;
+    const ok = window.confirm(
+      `Email each of ${targets.length} ${targets.length === 1 ? 'player' : 'players'} their private link?`
+    );
+    if (ok) await emailLinks(targets);
+  };
 
   const handleCopyPrivateLink = async (player: PlayerItem) => {
     setCopyingPlayerId(player.id);
@@ -323,6 +373,15 @@ export function PlayerList({
             <UploadIcon />
             Paste / CSV import
           </Button>
+          <Button
+            variant="outline"
+            onClick={handleEmailAllLinks}
+            disabled={!players.some((p) => p.has_email) || emailingIds.length > 0}
+            title="Email every player with an address on file their private link"
+          >
+            <MailIcon />
+            Email private links
+          </Button>
           <ShimmerButton
             type="button"
             onClick={onStartTournament}
@@ -536,6 +595,20 @@ export function PlayerList({
                     <Button
                       variant="ghost"
                       size="icon-sm"
+                      aria-label="Email private link"
+                      title={p.has_email ? 'Email private link' : 'No email on file'}
+                      disabled={!p.has_email || emailingIds.includes(p.id)}
+                      onClick={() => emailLinks([p])}
+                    >
+                      {emailingIds.includes(p.id) ? (
+                        <Loader2Icon className="size-3.5 animate-spin" />
+                      ) : (
+                        <MailIcon className="size-3.5" />
+                      )}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
                       aria-label="Edit player"
                       onClick={() => setEditPlayer(p)}
                     >
@@ -673,6 +746,20 @@ export function PlayerList({
                         <CheckIcon className="size-3.5 text-emerald-600 dark:text-emerald-400" />
                       ) : (
                         <Link2Icon className="size-3.5" />
+                      )}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Email private link"
+                      title={p.has_email ? 'Email private link' : 'No email on file'}
+                      disabled={!p.has_email || emailingIds.includes(p.id)}
+                      onClick={() => emailLinks([p])}
+                    >
+                      {emailingIds.includes(p.id) ? (
+                        <Loader2Icon className="size-3.5 animate-spin" />
+                      ) : (
+                        <MailIcon className="size-3.5" />
                       )}
                     </Button>
                     <Button

@@ -374,7 +374,11 @@ export async function getPlayerEmailIdsAction(tournamentId: string): Promise<str
     .from('participant_contacts')
     .select('player_id')
     .eq('tournament_id', tournamentId);
-  if (error) throw new Error(error.message);
+  if (error) {
+    // Only drives button state on the players page; never block that page on it.
+    console.warn('Could not load participant contacts:', error.message);
+    return [];
+  }
 
   return (data || []).map((c: any) => c.player_id).filter((id: string | null): id is string => !!id);
 }

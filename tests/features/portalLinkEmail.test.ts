@@ -31,8 +31,9 @@ const P2 = '22222222-1111-4111-8111-111111111111';
 const P3 = '23333333-1111-4111-8111-111111111111';
 const FOREIGN = '24444444-1111-4111-8111-111111111111';
 
-function setup() {
+function setup(failures: { table: string; op: 'select'; message: string }[] = []) {
   const fake = createFakeSupabase({
+    failures,
     tables: {
       players: [
         { id: P1, tournament_id: TID, name: 'Ada' },
@@ -120,5 +121,11 @@ describe('getPlayerEmailIdsAction', () => {
     mockAssertTournamentAdmin.mockResolvedValue({ user: { id: 'a' }, tournament: { id: TID } });
     const ids = await getPlayerEmailIdsAction(TID);
     expect(ids.sort()).toEqual([P1, P2].sort());
+  });
+
+  it('returns an empty list when the contacts lookup fails, so the players page still loads', async () => {
+    setup([{ table: 'participant_contacts', op: 'select', message: 'relation does not exist' }]);
+    mockAssertTournamentAdmin.mockResolvedValue({ user: { id: 'a' }, tournament: { id: TID } });
+    await expect(getPlayerEmailIdsAction(TID)).resolves.toEqual([]);
   });
 });
