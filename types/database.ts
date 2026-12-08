@@ -84,6 +84,26 @@ export interface PublicHomepageConfig {
   contact?: string;
 }
 
+export interface TournamentNoticeRow {
+  id: string;
+  tournament_id: string;
+  title: string;
+  body: string;
+  created_by: string | null;
+  created_at: string;
+}
+
+export interface PushSubscriptionRow {
+  id: string;
+  tournament_id: string;
+  player_id: string;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  user_agent: string | null;
+  created_at: string;
+}
+
 export interface TournamentSettings {
   winPoints: number;
   drawPoints: number;
@@ -249,6 +269,7 @@ export interface Database {
           status: PlayerStatus;
           checked_in: boolean;
           withdrawn_after_round: number | null;
+          portal_token?: string | null;
           created_at: string;
         };
         Insert: {
@@ -268,6 +289,7 @@ export interface Database {
           status?: PlayerStatus;
           checked_in?: boolean;
           withdrawn_after_round?: number | null;
+          portal_token?: string | null;
           created_at?: string;
         };
         Update: {
@@ -287,6 +309,7 @@ export interface Database {
           status?: PlayerStatus;
           checked_in?: boolean;
           withdrawn_after_round?: number | null;
+          portal_token?: string | null;
           created_at?: string;
         };
       };
@@ -421,6 +444,48 @@ export interface Database {
           role?: string;
           invited_by?: string | null;
           status?: 'pending' | 'accepted' | 'revoked';
+          created_at?: string;
+        };
+      };
+      tournament_notices: {
+        Row: TournamentNoticeRow;
+        Insert: {
+          id?: string;
+          tournament_id: string;
+          title: string;
+          body: string;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          tournament_id?: string;
+          title?: string;
+          body?: string;
+          created_by?: string | null;
+          created_at?: string;
+        };
+      };
+      push_subscriptions: {
+        Row: PushSubscriptionRow;
+        Insert: {
+          id?: string;
+          tournament_id: string;
+          player_id: string;
+          endpoint: string;
+          p256dh: string;
+          auth: string;
+          user_agent?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          tournament_id?: string;
+          player_id?: string;
+          endpoint?: string;
+          p256dh?: string;
+          auth?: string;
+          user_agent?: string | null;
           created_at?: string;
         };
       };
