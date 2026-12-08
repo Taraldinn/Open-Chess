@@ -262,7 +262,7 @@ export function RegisterClient({ tournament, token }: Props) {
 
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div className="space-y-1.5">
-                    <Label htmlFor="player-email">Email (Optional)</Label>
+                    <Label htmlFor="player-email">Email (optional): get your private link and updates by email</Label>
                     <Input
                       id="player-email"
                       type="email"
