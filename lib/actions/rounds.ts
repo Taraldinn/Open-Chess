@@ -131,10 +131,10 @@ export async function startTournamentAction(
 export async function publishRoundAction(roundId: string) {
   const supabase = (await createClient()) as any;
 
-  // Retrieve tournament_id and number for authorization and notification
+  // Retrieve tournament_id, number, and status for authorization and notification
   const { data: round, error: fetchErr } = await supabase
     .from('rounds')
-    .select('tournament_id, number')
+    .select('id, tournament_id, number, status')
     .eq('id', roundId)
     .single();
 
@@ -151,10 +151,12 @@ export async function publishRoundAction(roundId: string) {
 
   if (error) throw new Error(error.message);
 
-  try {
-    await notifyRoundPairings(round.tournament_id, round.number);
-  } catch (err) {
-    console.warn(`Failed to send Round ${round.number} pairing notifications:`, err);
+  if (round.status === 'draft') {
+    try {
+      await notifyRoundPairings(round.tournament_id, round.number);
+    } catch (err) {
+      console.warn(`Failed to send Round ${round.number} pairing notifications:`, err);
+    }
   }
 
   return { success: true };
@@ -552,6 +554,14 @@ export async function redoDrawAction(
       },
     } as any)
     .eq('id', tournamentId);
+
+  if (round.status === 'published') {
+    try {
+      await notifyRoundPairings(tournamentId, targetRoundNum);
+    } catch (err) {
+      console.warn(`Failed to send Round ${targetRoundNum} pairing notifications:`, err);
+    }
+  }
 
   return {
     success: true,

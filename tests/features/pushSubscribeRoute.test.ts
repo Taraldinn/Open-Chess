@@ -25,6 +25,10 @@ function makeRequest(method: 'POST' | 'DELETE', body: unknown, headers?: Headers
   });
 }
 
+const VALID_P256DH =
+  'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM';
+const VALID_AUTH = 'tBHItJI5svbpez7KI4CCXg';
+
 describe('POST /api/push/subscribe', () => {
   beforeEach(() => {
     mockRpc.mockReset();
@@ -40,8 +44,8 @@ describe('POST /api/push/subscribe', () => {
           token: '  tok_player_123  ',
           endpoint: 'https://fcm.googleapis.com/fcm/send/sub-1',
           keys: {
-            p256dh: 'valid-p256dh-key',
-            auth: 'valid-auth-key',
+            p256dh: VALID_P256DH,
+            auth: VALID_AUTH,
           },
         },
         { 'user-agent': 'Mozilla/5.0 TestBrowser' }
@@ -53,8 +57,8 @@ describe('POST /api/push/subscribe', () => {
     expect(mockRpc).toHaveBeenCalledWith('upsert_push_subscription', {
       p_portal_token: 'tok_player_123',
       p_endpoint: 'https://fcm.googleapis.com/fcm/send/sub-1',
-      p_p256dh: 'valid-p256dh-key',
-      p_auth: 'valid-auth-key',
+      p_p256dh: VALID_P256DH,
+      p_auth: VALID_AUTH,
       p_user_agent: 'Mozilla/5.0 TestBrowser',
     });
   });
@@ -84,7 +88,7 @@ describe('POST /api/push/subscribe', () => {
       makeRequest('POST', {
         token: 'unknown_token',
         endpoint: 'https://fcm.googleapis.com/fcm/send/sub-1',
-        keys: { p256dh: 'valid-p256dh', auth: 'valid-auth' },
+        keys: { p256dh: VALID_P256DH, auth: VALID_AUTH },
       })
     );
 
@@ -99,7 +103,7 @@ describe('POST /api/push/subscribe', () => {
       makeRequest('POST', {
         token: 'tok_player_123',
         endpoint: 'https://fcm.googleapis.com/fcm/send/sub-1',
-        keys: { p256dh: 'valid-p256dh', auth: 'valid-auth' },
+        keys: { p256dh: VALID_P256DH, auth: VALID_AUTH },
       })
     );
 

@@ -60,6 +60,7 @@ function handleRpcError(
     );
   }
 
+  console.error('Unexpected push subscription RPC error:', error.message || error);
   return NextResponse.json({ error: fallbackMessage }, { status: 500 });
 }
 
@@ -86,7 +87,7 @@ export async function POST(request: NextRequest) {
     p_endpoint: parsed.data.endpoint,
     p_p256dh: parsed.data.keys.p256dh,
     p_auth: parsed.data.keys.auth,
-    p_user_agent: request.headers.get('user-agent') || null,
+    p_user_agent: request.headers.get('user-agent')?.slice(0, 512) || null,
   });
 
   if (error) {

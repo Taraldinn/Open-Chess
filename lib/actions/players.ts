@@ -46,19 +46,28 @@ export async function addPlayerAction(input: z.infer<typeof addPlayerSchema>) {
     throw new Error(error.message);
   }
 
+  let portalToken: string | null = null;
   if (data?.id) {
     try {
-      await supabase.from('player_portal_tokens').insert({
-        player_id: data.id,
-        tournament_id: validated.tournamentId,
-        token: generatePortalToken(),
-      });
+      const candidateToken = generatePortalToken();
+      const { error: tokenErr } = await supabase
+        .from('player_portal_tokens')
+        .insert({
+          player_id: data.id,
+          tournament_id: validated.tournamentId,
+          token: candidateToken,
+        });
+      if (tokenErr) {
+        console.warn('Could not create player portal token:', tokenErr.message);
+      } else {
+        portalToken = candidateToken;
+      }
     } catch (tokenErr) {
       console.warn('Could not create player portal token:', tokenErr);
     }
   }
 
-  return { success: true, player: data };
+  return { success: true, player: { ...data, portal_token: portalToken } };
 }
 
 export async function bulkAddPlayersAction(

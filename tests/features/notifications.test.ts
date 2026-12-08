@@ -53,6 +53,16 @@ vi.mock('@/lib/notifications/web-push', async (importOriginal) => {
   };
 });
 
+vi.mock('@/lib/notifications/dispatch', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/notifications/dispatch')>();
+  return {
+    ...actual,
+    notifyRoundPairings: vi.fn((...args: Parameters<typeof actual.notifyRoundPairings>) =>
+      actual.notifyRoundPairings(...args)
+    ),
+  };
+});
+
 import {
   ensurePlayerPortalTokenAction,
   getPlayerPortalTokensMapAction,
@@ -64,6 +74,8 @@ import {
   generatePortalToken,
   notifyRoundPairings,
 } from '@/lib/notifications/dispatch';
+import { addPlayerAction } from '@/lib/actions/players';
+import { publishRoundAction } from '@/lib/actions/rounds';
 
 describe('Notification validation schemas', () => {
   describe('sendNoticeSchema', () => {
@@ -150,11 +162,17 @@ describe('Notification validation schemas', () => {
     });
 
     it('accepts http://localhost and http://127.0.0.1 endpoints for local development', () => {
+      const validKeys = {
+        p256dh:
+          'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM',
+        auth: 'tBHItJI5svbpez7KI4CCXg',
+      };
+
       expect(
         pushSubscriptionSchema.safeParse({
           token: 'portal_token_abc123',
           endpoint: 'http://localhost:3000/push/sub',
-          keys: { p256dh: 'valid-p256dh-key', auth: 'valid-auth-key' },
+          keys: validKeys,
         }).success
       ).toBe(true);
 
@@ -162,9 +180,31 @@ describe('Notification validation schemas', () => {
         pushSubscriptionSchema.safeParse({
           token: 'portal_token_abc123',
           endpoint: 'http://127.0.0.1:8787/push/sub',
-          keys: { p256dh: 'valid-p256dh-key', auth: 'valid-auth-key' },
+          keys: validKeys,
         }).success
       ).toBe(true);
+    });
+
+    it('rejects malformed or wrong-length p256dh and auth keys', () => {
+      expect(
+        pushSubscriptionSchema.safeParse({
+          token: 'portal_token_abc123',
+          endpoint: 'https://fcm.googleapis.com/fcm/send/sample-endpoint-id',
+          keys: { p256dh: 'valid-p256dh-key', auth: 'tBHItJI5svbpez7KI4CCXg' },
+        }).success
+      ).toBe(false);
+
+      expect(
+        pushSubscriptionSchema.safeParse({
+          token: 'portal_token_abc123',
+          endpoint: 'https://fcm.googleapis.com/fcm/send/sample-endpoint-id',
+          keys: {
+            p256dh:
+              'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM',
+            auth: 'short',
+          },
+        }).success
+      ).toBe(false);
     });
 
     it('rejects empty or oversized portal token', () => {
@@ -703,7 +743,7 @@ function createMockSupabase(state: MockDbState) {
 
   const makeBuilder = (table: string) => {
     const filters: Array<[string, any]> = [];
-    let mode: 'select' | 'insert' | 'delete' = 'select';
+    let mode: 'select' | 'insert' | 'upsert' | 'update' | 'delete' = 'select';
     let insertPayload: any = null;
     let selectOptions: any = null;
 
@@ -728,7 +768,33 @@ function createMockSupabase(state: MockDbState) {
         mode = 'insert';
         insertPayload = payload;
         const rows = Array.isArray(payload) ? payload : [payload];
+        const existingRows = (state as Record<string, any[]>)[table] || [];
+        (state as Record<string, any[]>)[table] = [...existingRows, ...rows];
         inserted[table] = [...(inserted[table] || []), ...rows];
+        return builder;
+      },
+      upsert: (payload: any, opts?: { onConflict?: string; ignoreDuplicates?: boolean }) => {
+        mode = 'upsert';
+        insertPayload = payload;
+        const rows = Array.isArray(payload) ? payload : [payload];
+        const existingRows = (state as Record<string, any[]>)[table] || [];
+        const conflictKey = opts?.onConflict;
+        for (const row of rows) {
+          const matchIdx = conflictKey
+            ? existingRows.findIndex((r) => r[conflictKey] === row[conflictKey])
+            : -1;
+          if (matchIdx === -1) {
+            existingRows.push(row);
+            inserted[table] = [...(inserted[table] || []), row];
+          } else if (!opts?.ignoreDuplicates) {
+            existingRows[matchIdx] = { ...existingRows[matchIdx], ...row };
+          }
+        }
+        (state as Record<string, any[]>)[table] = existingRows;
+        return builder;
+      },
+      update: (_payload: any) => {
+        mode = 'update';
         return builder;
       },
       delete: () => {
@@ -766,7 +832,10 @@ function createMockSupabase(state: MockDbState) {
             deleted.push({ table, filters: [...filters] });
             return resolve({ data: null, error: null });
           }
-          if (mode === 'insert') {
+          if (mode === 'update') {
+            return resolve({ data: null, error: null });
+          }
+          if (mode === 'insert' || mode === 'upsert') {
             const rows = Array.isArray(insertPayload) ? insertPayload : [insertPayload];
             return resolve({ data: rows, error: null });
           }
@@ -1132,5 +1201,61 @@ describe('Notification server actions', () => {
     vi.mocked(getVapidConfig).mockReturnValue(testVapid);
     mockCreateClient.mockRejectedValue(new Error('DB connection failed'));
     await expect(notifyRoundPairings('t-1', 1)).resolves.toBeUndefined();
+  });
+
+  it('publishRoundAction calls notifyRoundPairings only when transitioning from draft to published', async () => {
+    mockAssertTournamentAdmin.mockResolvedValue({
+      authorized: true,
+      user: { id: 'admin-1' },
+      tournament: { id: 't-1', slug: 'spring-open', name: 'Spring Open' },
+    });
+    vi.mocked(notifyRoundPairings).mockResolvedValue(undefined);
+
+    const mockSbDraft = createMockSupabase({
+      rounds: [{ id: 'r-1', tournament_id: 't-1', number: 1, status: 'draft' }],
+    });
+    mockCreateClient.mockResolvedValue(mockSbDraft);
+
+    await expect(publishRoundAction('r-1')).resolves.toEqual({ success: true });
+    expect(vi.mocked(notifyRoundPairings)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(notifyRoundPairings)).toHaveBeenCalledWith('t-1', 1);
+
+    vi.mocked(notifyRoundPairings).mockClear();
+
+    const mockSbPublished = createMockSupabase({
+      rounds: [{ id: 'r-2', tournament_id: 't-1', number: 2, status: 'published' }],
+    });
+    mockCreateClient.mockResolvedValue(mockSbPublished);
+
+    await expect(publishRoundAction('r-2')).resolves.toEqual({ success: true });
+    expect(vi.mocked(notifyRoundPairings)).not.toHaveBeenCalled();
+  });
+
+  it('addPlayerAction inserts a player_portal_tokens row and returns portal_token', async () => {
+    mockAssertTournamentAdmin.mockResolvedValue({
+      authorized: true,
+      user: { id: 'admin-1' },
+      tournament: { id: '11111111-1111-4111-8111-111111111111', slug: 'spring-open', name: 'Spring Open' },
+    });
+
+    const mockSb = createMockSupabase({
+      players: [],
+      player_portal_tokens: [],
+    });
+    mockCreateClient.mockResolvedValue(mockSb);
+
+    const res = await addPlayerAction({
+      tournamentId: '11111111-1111-4111-8111-111111111111',
+      name: 'Alice',
+      rating: 1900,
+    });
+
+    expect(res.success).toBe(true);
+    expect(res.player.portal_token).toMatch(/^pt_[a-f0-9]{32}$/);
+    expect(mockSb.inserted.player_portal_tokens).toHaveLength(1);
+    expect(mockSb.inserted.player_portal_tokens[0]).toMatchObject({
+      tournament_id: '11111111-1111-4111-8111-111111111111',
+      token: res.player.portal_token,
+    });
   });
 });

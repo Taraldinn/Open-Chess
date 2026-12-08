@@ -1,5 +1,6 @@
 import { notFound, redirect } from 'next/navigation';
 import { getTournamentBySlugAction } from '@/lib/actions/tournaments';
+import { getPlayerPortalTokensMapAction } from '@/lib/actions/notifications';
 import { verifyUserIsTournamentAdmin } from '@/lib/actions/authGuards';
 import { TournamentManageHeader } from '@/components/tournament/TournamentManageHeader';
 import { PlayerManagementClient } from './PlayerManagementClient';
@@ -25,10 +26,12 @@ export default async function ManagePlayersPage({ params }: Props) {
     redirect(`/t/${slug}/manage/teams`);
   }
 
+  const tokenMap = await getPlayerPortalTokensMapAction(tournament.id);
   const checkedInIds = new Set<string>(tournament.settings?.checkedInPlayerIds || []);
   const initialPlayers = (tournament.players || []).map((p: any) => ({
     ...p,
     checked_in: Boolean(p.checked_in || checkedInIds.has(p.id)),
+    portal_token: tokenMap[p.id] ?? null,
   }));
 
   return (

@@ -11,7 +11,11 @@ function resolveSafeNotificationUrl(rawUrl) {
   try {
     const parsed = new URL(trimmed, self.location.origin);
     if (parsed.origin === self.location.origin) {
-      return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+      const relative = `${parsed.pathname}${parsed.search}${parsed.hash}`;
+      if (relative.startsWith('//')) {
+        return '/';
+      }
+      return relative;
     }
   } catch {
     return '/';
@@ -20,8 +24,8 @@ function resolveSafeNotificationUrl(rawUrl) {
   return '/';
 }
 
-self.addEventListener('install', () => {
-  self.skipWaiting();
+self.addEventListener('install', (event) => {
+  event.waitUntil(self.skipWaiting());
 });
 
 self.addEventListener('activate', (event) => {
@@ -76,7 +80,7 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close();
 
   const safePath = resolveSafeNotificationUrl(event.notification?.data?.url);
-  const targetUrl = new URL(safePath, self.location.origin).href;
+  const targetUrl = `${self.location.origin}${safePath}`;
 
   event.waitUntil(
     self.clients

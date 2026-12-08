@@ -68,7 +68,9 @@ export function getVapidConfig(): VapidConfig | null {
 export function formatMatchupNotification(
   params: MatchupNotificationParams
 ): PushPayload {
-  const url = `/t/${params.slug}/my/${params.portalToken}`;
+  const url = params.portalToken
+    ? `/t/${params.slug}/my/${params.portalToken}`
+    : `/t/${params.slug}`;
   const title = `Round ${params.roundNumber} Pairing — ${params.tournamentName}`;
   const tag = `round-${params.roundNumber}`;
 
@@ -107,7 +109,9 @@ export function formatCustomNoticeNotification(
   const payload: PushPayload = {
     title: params.title,
     body: params.body,
-    url: `/t/${params.slug}/my/${params.portalToken}`,
+    url: params.portalToken
+      ? `/t/${params.slug}/my/${params.portalToken}`
+      : `/t/${params.slug}`,
   };
 
   if (params.tag) {
@@ -159,6 +163,10 @@ async function createVapidJwt(
   endpoint: string,
   vapid: VapidConfig
 ): Promise<string> {
+  if (!vapid.subject.startsWith('mailto:') && !vapid.subject.startsWith('https:')) {
+    throw new Error('Invalid VAPID subject: expected mailto: or https: URL');
+  }
+
   const audience = new URL(endpoint).origin;
   const exp = Math.floor(Date.now() / 1000) + 12 * 60 * 60;
 
@@ -175,9 +183,14 @@ async function createVapidJwt(
     throw new Error('Invalid VAPID public key: expected 65-byte uncompressed P-256 point');
   }
 
+  const privateBytes = base64UrlDecode(vapid.privateKey);
+  if (privateBytes.byteLength !== 32) {
+    throw new Error('Invalid VAPID private key: expected 32 bytes');
+  }
+
   const x = base64UrlEncode(publicBytes.subarray(1, 33));
   const y = base64UrlEncode(publicBytes.subarray(33, 65));
-  const d = base64UrlEncode(base64UrlDecode(vapid.privateKey));
+  const d = base64UrlEncode(privateBytes);
 
   const signingKey = await crypto.subtle.importKey(
     'jwk',

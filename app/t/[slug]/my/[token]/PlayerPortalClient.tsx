@@ -300,6 +300,7 @@ export function PlayerPortalClient({
                   <h3 className="text-sm font-semibold">{notice.title}</h3>
                   <time
                     dateTime={notice.created_at}
+                    suppressHydrationWarning
                     className="text-xs text-muted-foreground"
                   >
                     {formatNoticeTimestamp(notice.created_at)}

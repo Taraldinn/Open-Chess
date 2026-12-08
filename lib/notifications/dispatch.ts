@@ -148,7 +148,11 @@ export async function notifyRoundPairings(
     };
 
     for (const game of games) {
-      const isBye = game.black_id === null || game.result === 'bye';
+      const isBye =
+        game.black_id === null ||
+        game.result === 'bye' ||
+        game.result === 'half_point_bye' ||
+        game.result === 'zero_point_bye';
 
       if (game.white_id) {
         const portalToken = tokenMap.get(game.white_id) || '';

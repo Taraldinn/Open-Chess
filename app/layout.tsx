@@ -23,6 +23,9 @@ export const metadata: Metadata = {
   description:
     'Create and run Swiss, Round Robin, and Knockout chess tournaments with live pairings and standings.',
   manifest: '/manifest.webmanifest',
+  icons: {
+    apple: '/icon-192.png',
+  },
   appleWebApp: {
     capable: true,
     title: 'Open Chess',

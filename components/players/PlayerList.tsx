@@ -691,7 +691,10 @@ export function PlayerList({
                         <MoreVerticalIcon />
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-48">
-                        <DropdownMenuItem onClick={() => handleCopyPrivateLink(p)}>
+                        <DropdownMenuItem
+                          disabled={copyingPlayerId === p.id}
+                          onClick={() => handleCopyPrivateLink(p)}
+                        >
                           <Link2Icon className="size-3.5 mr-2" />
                           Copy private link
                         </DropdownMenuItem>

@@ -1,15 +1,22 @@
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { getTournamentNoticesAction } from '@/lib/actions/notifications';
 import { getTournamentBySlugAction } from '@/lib/actions/tournaments';
 import type { PastGame, PlayerInfo } from '@/lib/formats';
 import { createClient } from '@/lib/supabase/server';
 import { computeStandingsEngine } from '@/lib/tiebreaks/engine';
 import { isPublicHomepageEnabled } from '@/lib/tournament-settings';
-import type { GameResult, PlayerStatus, RoundStatus } from '@/types/database';
+import type { GameResult, PlayerStatus, RoundStatus, TournamentNoticeRow } from '@/types/database';
 import { PlayerPortalClient, type PortalGameItem } from './PlayerPortalClient';
 
 interface Props {
   params: Promise<{ slug: string; token: string }>;
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { slug, token } = await params;
+  return {
+    manifest: `/t/${encodeURIComponent(slug)}/my/${encodeURIComponent(token)}/manifest.webmanifest`,
+  };
 }
 
 interface TournamentRoundRow {
@@ -39,6 +46,13 @@ type ResolvePortalRpcClient = {
     args: { p_slug: string; p_token: string }
   ): Promise<{
     data: { player_id: string; tournament_id: string }[] | null;
+    error: { message?: string } | null;
+  }>;
+  rpc(
+    fn: 'get_portal_notices',
+    args: { p_slug: string; p_token: string }
+  ): Promise<{
+    data: TournamentNoticeRow[] | null;
     error: { message?: string } | null;
   }>;
 };
@@ -132,10 +146,18 @@ export default async function PrivatePlayerPortalPage({ params }: Props) {
     notFound();
   }
 
-  const [tournament, notices] = await Promise.all([
+  const [tournament, noticesResult] = await Promise.all([
     getTournamentBySlugAction(slug),
-    getTournamentNoticesAction(portalMatch.tournament_id),
+    supabase.rpc('get_portal_notices', {
+      p_slug: slug,
+      p_token: token,
+    }),
   ]);
+
+  if (noticesResult.error) {
+    throw new Error(noticesResult.error.message || 'Failed to load tournament notices');
+  }
+  const notices = noticesResult.data || [];
 
   if (!tournament || tournament.id !== portalMatch.tournament_id) {
     notFound();

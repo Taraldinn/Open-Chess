@@ -3,6 +3,7 @@
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import { assertTournamentAdmin } from './authGuards';
+import { generatePortalToken } from '@/lib/notifications/dispatch';
 
 const submitRegistrationSchema = z.object({
   tournamentSlug: z.string().min(1),
@@ -222,6 +223,23 @@ export async function acceptRegistrationAction(tournamentId: string, registratio
     throw new Error(pErr.message);
   }
 
+  if (newPlayer?.id) {
+    try {
+      const { error: tokenErr } = await supabase
+        .from('player_portal_tokens')
+        .insert({
+          player_id: newPlayer.id,
+          tournament_id: tournamentId,
+          token: generatePortalToken(),
+        });
+      if (tokenErr) {
+        console.warn('Could not create player portal token:', tokenErr.message);
+      }
+    } catch (tokenErr) {
+      console.warn('Could not create player portal token:', tokenErr);
+    }
+  }
+
   // 4. Mark registration approved in table
   try {
     await supabase
@@ -319,9 +337,30 @@ export async function acceptAllRegistrationsAction(tournamentId: string) {
     checked_in: false,
   }));
 
-  const { error: insErr } = await supabase.from('players').insert(newPlayerRows);
+  const { data: insertedPlayers, error: insErr } = await supabase
+    .from('players')
+    .insert(newPlayerRows)
+    .select('id');
   if (insErr) {
     throw new Error(insErr.message);
+  }
+
+  if (insertedPlayers && insertedPlayers.length > 0) {
+    try {
+      const tokenRows = insertedPlayers.map((p: { id: string }) => ({
+        player_id: p.id,
+        tournament_id: tournamentId,
+        token: generatePortalToken(),
+      }));
+      const { error: tokenErr } = await supabase
+        .from('player_portal_tokens')
+        .insert(tokenRows);
+      if (tokenErr) {
+        console.warn('Could not create player portal tokens:', tokenErr.message);
+      }
+    } catch (tokenErr) {
+      console.warn('Could not create player portal tokens:', tokenErr);
+    }
   }
 
   // Mark all pending as approved
@@ -713,9 +752,30 @@ export async function acceptTeamRegistrationAction(tournamentId: string, registr
       status: 'active',
     }));
 
-    const { error: playersErr } = await supabase.from('players').insert(playerRows);
+    const { data: insertedPlayers, error: playersErr } = await supabase
+      .from('players')
+      .insert(playerRows)
+      .select('id');
     if (playersErr) {
       return { success: false, error: playersErr.message };
+    }
+
+    if (insertedPlayers && insertedPlayers.length > 0) {
+      try {
+        const tokenRows = insertedPlayers.map((p: { id: string }) => ({
+          player_id: p.id,
+          tournament_id: tournamentId,
+          token: generatePortalToken(),
+        }));
+        const { error: tokenErr } = await supabase
+          .from('player_portal_tokens')
+          .insert(tokenRows);
+        if (tokenErr) {
+          console.warn('Could not create team player portal tokens:', tokenErr.message);
+        }
+      } catch (tokenErr) {
+        console.warn('Could not create team player portal tokens:', tokenErr);
+      }
     }
 
     const updatedFlags = { ...(settings.teamFlags || {}) } as Record<string, string>;

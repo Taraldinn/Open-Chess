@@ -1,5 +1,33 @@
 import { z } from 'zod';
 
+const decodeBase64UrlBytes = (value: string): Uint8Array | null => {
+  if (!/^[A-Za-z0-9_-]+={0,2}$/.test(value)) {
+    return null;
+  }
+  try {
+    const normalized = value.replace(/-/g, '+').replace(/_/g, '/');
+    const padding = (4 - (normalized.length % 4)) % 4;
+    const binary = atob(normalized + '='.repeat(padding));
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes;
+  } catch {
+    return null;
+  }
+};
+
+const isValidP256dhKey = (value: string): boolean => {
+  const bytes = decodeBase64UrlBytes(value);
+  return bytes !== null && bytes.byteLength === 65 && bytes[0] === 0x04;
+};
+
+const isValidAuthSecret = (value: string): boolean => {
+  const bytes = decodeBase64UrlBytes(value);
+  return bytes !== null && bytes.byteLength === 16;
+};
+
 const isAllowedPushEndpoint = (value: string): boolean => {
   try {
     const parsed = new URL(value);
@@ -48,12 +76,17 @@ export const pushSubscriptionSchema = z.object({
       .string()
       .trim()
       .min(1, 'p256dh key is required')
-      .max(512, 'p256dh key must be at most 512 characters'),
+      .max(512, 'p256dh key must be at most 512 characters')
+      .refine(
+        isValidP256dhKey,
+        'p256dh key must be a 65-byte uncompressed P-256 public key'
+      ),
     auth: z
       .string()
       .trim()
       .min(1, 'auth key is required')
-      .max(512, 'auth key must be at most 512 characters'),
+      .max(512, 'auth key must be at most 512 characters')
+      .refine(isValidAuthSecret, 'auth key must be a 16-byte secret'),
   }),
 });
 

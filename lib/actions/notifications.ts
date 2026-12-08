@@ -47,22 +47,32 @@ export async function ensurePlayerPortalTokenAction(
     return existing.token;
   }
 
-  const token = generatePortalToken();
-  const { data: inserted, error: insertErr } = await supabase
+  const { error: upsertErr } = await supabase
     .from('player_portal_tokens')
-    .insert({
-      player_id: playerId,
-      tournament_id: tournamentId,
-      token,
-    })
-    .select('token')
-    .single();
+    .upsert(
+      {
+        player_id: playerId,
+        tournament_id: tournamentId,
+        token: generatePortalToken(),
+      },
+      { onConflict: 'player_id', ignoreDuplicates: true }
+    );
 
-  if (insertErr) {
-    throw new Error(insertErr.message);
+  if (upsertErr) {
+    throw new Error(upsertErr.message);
   }
 
-  return inserted?.token || token;
+  const { data: row, error: selectErr } = await supabase
+    .from('player_portal_tokens')
+    .select('token')
+    .eq('player_id', playerId)
+    .single();
+
+  if (selectErr || !row?.token) {
+    throw new Error(selectErr?.message || 'Failed to resolve player portal token.');
+  }
+
+  return row.token;
 }
 
 export async function getPlayerPortalTokensMapAction(

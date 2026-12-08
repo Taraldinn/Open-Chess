@@ -6,6 +6,7 @@ import { addTeamPlayerSchema, createTeamSchema, teamFlagSchema, teamNameSchema }
 import { canAddToRoster, nextAvailableRole } from '@/lib/teams/roster';
 import type { TeamRole } from '@/types/database';
 import { assertTournamentAdmin } from './authGuards';
+import { generatePortalToken } from '@/lib/notifications/dispatch';
 
 type Supabase = any;
 
@@ -209,6 +210,24 @@ export async function addTeamPlayerAction(input: z.infer<typeof addTeamPlayerSch
     .single();
 
   if (error) throw new Error(error.message);
+
+  if (data?.id) {
+    try {
+      const { error: tokenErr } = await supabase
+        .from('player_portal_tokens')
+        .insert({
+          player_id: data.id,
+          tournament_id: team.tournament_id,
+          token: generatePortalToken(),
+        });
+      if (tokenErr) {
+        console.warn('Could not create team player portal token:', tokenErr.message);
+      }
+    } catch (tokenErr) {
+      console.warn('Could not create team player portal token:', tokenErr);
+    }
+  }
+
   return { success: true, player: data };
 }
 

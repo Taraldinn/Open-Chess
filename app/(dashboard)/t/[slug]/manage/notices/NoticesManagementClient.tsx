@@ -226,7 +226,10 @@ export function NoticesManagementClient({
                 <div key={notice.id} className="space-y-1.5 p-4">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <h3 className="font-semibold leading-snug">{notice.title}</h3>
-                    <span className="inline-flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
+                    <span
+                      suppressHydrationWarning
+                      className="inline-flex items-center gap-1 text-xs text-muted-foreground tabular-nums"
+                    >
                       <ClockIcon className="size-3" />
                       {formatNoticeTimestamp(notice.created_at)}
                     </span>
