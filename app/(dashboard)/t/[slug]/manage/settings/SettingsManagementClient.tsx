@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -109,12 +109,16 @@ export function SettingsManagementClient({ tournament }: { tournament: SettingsT
   const [description, setDescription] = useState(tournament.description ?? '');
   const [venue, setVenue] = useState(tournament.venue ?? '');
   const [timeControl, setTimeControl] = useState(tournament.time_control ?? '');
-  const [startDate, setStartDate] = useState(() => toDatetimeLocalValue(tournament.start_date));
+  const [startDate, setStartDate] = useState('');
   const [visibility, setVisibility] = useState<TournamentVisibility>(tournament.visibility);
+
+  useEffect(() => {
+    setStartDate(toDatetimeLocalValue(tournament.start_date));
+  }, [tournament.start_date]);
 
   // Card 2: Format, Rounds & Scoring
   const [format, setFormat] = useState<TournamentFormat>(tournament.format);
-  const [totalRounds, setTotalRounds] = useState<number>(tournament.total_rounds);
+  const [totalRoundsInput, setTotalRoundsInput] = useState<string>(String(tournament.total_rounds));
   const [firstRound, setFirstRound] = useState<'random' | 'seeded'>(
     tournament.settings.firstRound ?? 'random'
   );
@@ -220,10 +224,15 @@ export function SettingsManagementClient({ tournament }: { tournament: SettingsT
       return;
     }
 
-    if (!Number.isInteger(totalRounds) || totalRounds < minRounds) {
+    const parsedTotalRounds = Number(totalRoundsInput);
+    if (
+      totalRoundsInput.trim() === '' ||
+      !Number.isInteger(parsedTotalRounds) ||
+      parsedTotalRounds < minRounds
+    ) {
       notify({
         title: 'Invalid round count',
-        message: `Total rounds must be at least ${minRounds}.`,
+        message: `Total rounds must be a whole number of at least ${minRounds}.`,
         color: 'red',
       });
       return;
@@ -236,7 +245,7 @@ export function SettingsManagementClient({ tournament }: { tournament: SettingsT
         description: description.trim() || null,
         format,
         visibility,
-        totalRounds,
+        totalRounds: parsedTotalRounds,
         timeControl: timeControl.trim() || null,
         venue: venue.trim() || null,
         startDate: fromDatetimeLocalValue(startDate),
@@ -437,8 +446,8 @@ export function SettingsManagementClient({ tournament }: { tournament: SettingsT
                 type="number"
                 min={minRounds}
                 max={50}
-                value={totalRounds}
-                onChange={(e) => setTotalRounds(Number(e.currentTarget.value) || minRounds)}
+                value={totalRoundsInput}
+                onChange={(e) => setTotalRoundsInput(e.currentTarget.value)}
               />
             </div>
           </div>
