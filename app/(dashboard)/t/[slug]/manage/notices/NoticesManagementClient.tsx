@@ -1,16 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import {
-  BellIcon,
-  BellRingIcon,
-  ClockIcon,
-  Loader2Icon,
-  SendIcon,
-  SmartphoneIcon,
-  UsersIcon,
-} from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+import { Loader2Icon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -162,24 +153,20 @@ export function NoticesManagementClient({
     }
   };
 
+  const audienceLabel = (ids: string[] | null) =>
+    ids === null
+      ? 'All participants'
+      : `${ids.length} selected ${ids.length === 1 ? 'participant' : 'participants'}`;
+
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
-      {/* Send Custom Notification Form */}
       <Card className="h-fit">
         <CardHeader>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <CardTitle className="flex items-center gap-2 text-lg">
-              <BellRingIcon className="size-4 text-primary" />
-              Send Custom Notification
-            </CardTitle>
-            <Badge variant="secondary" className="gap-1.5 tabular-nums">
-              <SmartphoneIcon className="size-3.5" />
-              {subscriberCount} subscribed {subscriberCount === 1 ? 'device' : 'devices'}
-            </Badge>
-          </div>
+          <CardTitle className="text-lg">Send a notice</CardTitle>
           <CardDescription>
-            Broadcast an announcement to players on their private portal and send a push
-            notification to subscribed devices.
+            Posts to the player portal and pushes to{' '}
+            <span className="tabular-nums">{subscriberCount}</span> subscribed{' '}
+            {subscriberCount === 1 ? 'device' : 'devices'}.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -195,16 +182,13 @@ export function NoticesManagementClient({
                 required
                 disabled={isSending}
               />
-              <p className="text-xs text-muted-foreground">
-                2–120 characters ({trimmedTitle.length}/120)
-              </p>
             </div>
 
             <div className="space-y-1.5">
               <Label htmlFor="notice-body">Message</Label>
               <Textarea
                 id="notice-body"
-                placeholder="Share room updates, schedule changes, or important arbiter announcements..."
+                placeholder="Room changes, schedule updates, arbiter announcements"
                 value={body}
                 onChange={(e) => setBody(e.currentTarget.value)}
                 rows={4}
@@ -212,44 +196,40 @@ export function NoticesManagementClient({
                 required
                 disabled={isSending}
               />
-              <p className="text-xs text-muted-foreground">
-                2–2000 characters ({trimmedBody.length}/2000)
-              </p>
             </div>
 
             <div className="space-y-2">
-              <Label>Send to</Label>
+              <Label id="recipients-label">Send to</Label>
               <RadioGroup
+                aria-labelledby="recipients-label"
                 value={recipientMode}
                 onValueChange={(value) => setRecipientMode(value as RecipientMode)}
                 disabled={isSending}
-                className="gap-2 sm:grid-cols-2"
+                className="flex flex-wrap gap-x-6 gap-y-2"
               >
                 <label
                   htmlFor="recipients-all"
-                  className="flex cursor-pointer items-center gap-2 rounded-md border p-3 text-sm has-[:checked]:border-primary"
+                  className="flex cursor-pointer items-center gap-2 text-sm"
                 >
                   <RadioGroupItem id="recipients-all" value="all" />
-                  <span className="flex items-center gap-1.5">
-                    <UsersIcon className="size-3.5" />
-                    All participants ({players.length})
-                  </span>
+                  All participants ({players.length})
                 </label>
                 <label
                   htmlFor="recipients-selected"
-                  className="flex cursor-pointer items-center gap-2 rounded-md border p-3 text-sm has-[:checked]:border-primary"
+                  className="flex cursor-pointer items-center gap-2 text-sm"
                 >
                   <RadioGroupItem id="recipients-selected" value="selected" />
-                  <span>Selected participants</span>
+                  Selected participants
                 </label>
               </RadioGroup>
 
               {recipientMode === 'selected' && (
-                <div className="space-y-2 rounded-md border p-3">
-                  <div className="flex flex-wrap items-center gap-2">
+                <div className="space-y-2">
+                  <div className="flex items-center gap-1">
                     <Input
                       type="search"
-                      placeholder="Search participants..."
+                      aria-label="Search participants"
+                      placeholder="Search participants"
                       value={playerSearch}
                       onChange={(e) => setPlayerSearch(e.currentTarget.value)}
                       className="h-8 flex-1"
@@ -257,7 +237,7 @@ export function NoticesManagementClient({
                     />
                     <Button
                       type="button"
-                      variant="outline"
+                      variant="ghost"
                       size="sm"
                       disabled={isSending || visiblePlayers.length === 0}
                       onClick={() =>
@@ -281,13 +261,9 @@ export function NoticesManagementClient({
                     </Button>
                   </div>
 
-                  <p className="text-xs text-muted-foreground tabular-nums">
-                    {selectedPlayerIds.length} of {players.length} selected
-                  </p>
-
                   <div className="max-h-56 divide-y overflow-y-auto rounded-md border">
                     {visiblePlayers.length === 0 ? (
-                      <p className="px-3 py-4 text-center text-sm text-muted-foreground">
+                      <p className="px-3 py-4 text-sm text-muted-foreground">
                         No participants match.
                       </p>
                     ) : (
@@ -310,6 +286,10 @@ export function NoticesManagementClient({
                       ))
                     )}
                   </div>
+
+                  <p className="text-xs text-muted-foreground tabular-nums">
+                    {selectedPlayerIds.length} of {players.length} selected
+                  </p>
                 </div>
               )}
             </div>
@@ -327,63 +307,36 @@ export function NoticesManagementClient({
                   Sending...
                 </>
               ) : (
-                <>
-                  <SendIcon className="size-4" />
-                  Send notification
-                </>
+                'Send notice'
               )}
             </Button>
           </form>
         </CardContent>
       </Card>
 
-      {/* Sent Notices History */}
       <Card>
         <CardHeader>
-          <div className="flex items-center justify-between gap-2">
-            <CardTitle className="flex items-center gap-2 text-lg">
-              <BellIcon className="size-4 text-primary" />
-              Sent Notices
-            </CardTitle>
-            <Badge variant="outline" className="tabular-nums">
-              {notices.length} {notices.length === 1 ? 'notice' : 'notices'}
-            </Badge>
-          </div>
-          <CardDescription>
-            History of announcements sent for {tournament.name}.
-          </CardDescription>
+          <CardTitle className="text-lg">Sent notices</CardTitle>
         </CardHeader>
         <CardContent>
           {notices.length === 0 ? (
-            <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed px-6 py-10 text-center">
-              <BellIcon className="size-8 text-muted-foreground" />
-              <p className="font-medium">No notices sent yet</p>
-              <p className="max-w-sm text-sm text-muted-foreground">
-                Use the form to send your first announcement to players and subscribed devices.
-              </p>
-            </div>
+            <p className="text-sm text-muted-foreground">
+              Nothing sent yet. Notices you send appear here.
+            </p>
           ) : (
             <div className="divide-y rounded-lg border">
               {notices.map((notice) => (
-                <div key={notice.id} className="space-y-1.5 p-4">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <h3 className="font-semibold leading-snug">{notice.title}</h3>
-                    <span
-                      suppressHydrationWarning
-                      className="inline-flex items-center gap-1 text-xs text-muted-foreground tabular-nums"
-                    >
-                      <ClockIcon className="size-3" />
-                      {formatNoticeTimestamp(notice.created_at)}
-                    </span>
-                  </div>
+                <div key={notice.id} className="space-y-1 p-4">
+                  <h3 className="font-semibold leading-snug">{notice.title}</h3>
                   <p className="whitespace-pre-wrap text-sm text-muted-foreground">
                     {notice.body}
                   </p>
-                  <p className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-                    <UsersIcon className="size-3" />
-                    {notice.recipient_player_ids === null
-                      ? 'All participants'
-                      : `${notice.recipient_player_ids.length} selected ${notice.recipient_player_ids.length === 1 ? 'participant' : 'participants'}`}
+                  <p
+                    suppressHydrationWarning
+                    className="text-xs text-muted-foreground tabular-nums"
+                  >
+                    {formatNoticeTimestamp(notice.created_at)} ·{' '}
+                    {audienceLabel(notice.recipient_player_ids)}
                   </p>
                 </div>
               ))}

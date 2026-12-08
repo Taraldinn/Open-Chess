@@ -2,8 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { ArrowLeftIcon, BellIcon, ExternalLinkIcon, FlameIcon, LayoutDashboardIcon, SettingsIcon, ShieldCheckIcon, UsersIcon } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+import { ArrowLeftIcon, ExternalLinkIcon } from 'lucide-react';
 import { buttonVariants } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
@@ -48,7 +47,7 @@ export function TournamentManageHeader({
           <Link
             href={`/t/${slug}/register`}
             target="_blank"
-            className={buttonVariants({ variant: 'outline', size: 'sm' })}
+            className={buttonVariants({ variant: 'ghost', size: 'sm' })}
           >
             Registration form
             <ExternalLinkIcon />
@@ -56,7 +55,7 @@ export function TournamentManageHeader({
           <Link
             href={`/t/${slug}`}
             target="_blank"
-            className={buttonVariants({ variant: 'outline', size: 'sm' })}
+            className={buttonVariants({ variant: 'ghost', size: 'sm' })}
           >
             Public link
             <ExternalLinkIcon />
@@ -66,17 +65,17 @@ export function TournamentManageHeader({
 
       <div className="mb-4">
         <h1 className="mb-1 break-words text-xl font-bold tracking-tight sm:text-2xl">{name}</h1>
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="outline" className="capitalize">
-            {format.replace(/_/g, ' ')}
-          </Badge>
-          <Badge variant={status === 'running' ? 'default' : 'secondary'}>
+        <p className="text-sm text-muted-foreground">
+          <span className="capitalize">{format.replace(/_/g, ' ')}</span>
+          {' · '}
+          <span className={status === 'running' ? 'font-medium text-primary' : undefined}>
             {status === 'draft' ? 'Draft' : status === 'running' ? 'Live' : status}
-          </Badge>
-          <span className="text-sm tabular-nums text-muted-foreground">
+          </span>
+          {' · '}
+          <span className="tabular-nums">
             Round {currentRound} / {totalRounds}
           </span>
-        </div>
+        </p>
       </div>
 
       <Tabs value={getActiveTab()} onValueChange={(val) =>
@@ -85,34 +84,27 @@ export function TournamentManageHeader({
         <div className="max-w-full overflow-x-auto border-b">
           <TabsList variant="line" className="w-max">
             <TabsTrigger value="overview" className="px-3 pb-2">
-              <LayoutDashboardIcon />
               Overview
             </TabsTrigger>
             {format === 'team_swiss' ? (
               <TabsTrigger value="teams" className="px-3 pb-2">
-                <UsersIcon />
-                Teams
+                  Teams
               </TabsTrigger>
             ) : (
               <TabsTrigger value="players" className="px-3 pb-2">
-                <UsersIcon />
-                Players
+                  Players
               </TabsTrigger>
             )}
             <TabsTrigger value="rounds" className="px-3 pb-2">
-              <FlameIcon />
               Rounds &amp; results
             </TabsTrigger>
             <TabsTrigger value="arbiters" className="px-3 pb-2">
-              <ShieldCheckIcon />
               Arbiters
             </TabsTrigger>
             <TabsTrigger value="notices" className="px-3 pb-2">
-              <BellIcon />
               Notices
             </TabsTrigger>
             <TabsTrigger value="settings" className="px-3 pb-2">
-              <SettingsIcon />
               Settings
             </TabsTrigger>
           </TabsList>

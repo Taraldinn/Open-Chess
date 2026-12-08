@@ -1,12 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { LayoutDashboardIcon, MenuIcon, PlusIcon } from 'lucide-react';
 import { BrandMark } from '@/components/icons/brand-mark';
 import { GithubIcon } from '@/components/icons/github-icon';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { ShimmerButton } from '@/components/ui/shimmer-button';
 import {
   Sheet,
   SheetClose,
@@ -24,12 +23,11 @@ const GITHUB_URL = 'https://github.com/Taraldinn';
 
 export function Navbar() {
   const pathname = usePathname();
-  const router = useRouter();
   const isDashboard = pathname === '/dashboard';
   const isNew = pathname === '/t/new';
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border/60 bg-background/80 backdrop-blur-md after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-linear-to-r after:from-transparent after:via-primary/35 after:to-transparent">
+    <header className="sticky top-0 z-40 border-b border-border/60 bg-background/80 backdrop-blur-md">
       <div className="mx-auto flex h-14 w-full max-w-6xl items-center justify-between gap-2 px-4">
         <Link
           href="/"
@@ -51,21 +49,14 @@ export function Navbar() {
           >
             Dashboard
           </Link>
-          <ShimmerButton
-            type="button"
-            onClick={() => router.push('/t/new')}
+          <Link
+            href="/t/new"
             aria-current={isNew ? 'page' : undefined}
-            background="var(--primary)"
-            shimmerColor="#ffffff"
-            borderRadius="10px"
-            className={cn(
-              'h-8 gap-1.5 px-3.5 py-1.5 text-sm font-semibold shadow-sm',
-              isNew && 'ring-2 ring-ring ring-offset-2 ring-offset-background'
-            )}
+            className={cn(buttonVariants(), 'rounded-[10px]')}
           >
-            <PlusIcon className="size-4" />
-            <span>New tournament</span>
-          </ShimmerButton>
+            <PlusIcon />
+            New tournament
+          </Link>
           <a
             href={GITHUB_URL}
             target="_blank"
