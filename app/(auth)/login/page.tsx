@@ -237,7 +237,7 @@ function LoginForm() {
     <Card>
       <CardHeader className="items-center text-center">
         <BrandMark className="mb-1 size-8" />
-        <CardTitle className="text-xl">Sign in to OpenVChess</CardTitle>
+        <CardTitle className="text-xl">Sign in to Bengal Swiss</CardTitle>
         <CardDescription>
           Sign in to create tournaments, manage pairings, and enter results.
         </CardDescription>

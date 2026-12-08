@@ -36,7 +36,7 @@ export function Navbar() {
           className="flex items-center gap-2 rounded-[10px] px-1.5 py-1 font-bold tracking-tight focus-visible:outline-2 focus-visible:outline-ring"
         >
           <BrandMark />
-          <span>OpenVChess</span>
+          <span>Bengal Swiss</span>
         </Link>
 
         <nav className="hidden items-center gap-2 md:flex" aria-label="Main navigation">
@@ -99,7 +99,7 @@ export function Navbar() {
               <SheetHeader>
                 <SheetTitle className="flex items-center gap-2">
                   <BrandMark />
-                  OpenVChess
+                  Bengal Swiss
                 </SheetTitle>
               </SheetHeader>
               <div className="flex flex-col gap-2 px-4">

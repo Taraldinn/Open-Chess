@@ -170,7 +170,7 @@ async function sendArbiterInvitationEmail(params: {
   const { toEmail, tournamentName, role, inviteUrl } = params;
   const roleLabel = role === 'deputy_arbiter' ? 'Deputy Arbiter' : 'Co-Arbiter';
   const subject = `Arbiter invitation: ${tournamentName}`;
-  const html = `<p>You have been invited as <strong>${roleLabel}</strong> for <strong>${tournamentName}</strong> on OpenVChess.</p><p><a href="${inviteUrl}">Accept Arbiter Invitation</a></p><p>Or copy this link: ${inviteUrl}</p>`;
+  const html = `<p>You have been invited as <strong>${roleLabel}</strong> for <strong>${tournamentName}</strong> on Bengal Swiss.</p><p><a href="${inviteUrl}">Accept Arbiter Invitation</a></p><p>Or copy this link: ${inviteUrl}</p>`;
 
   // 1. Prefer SMTP if configured
   if (isSmtpConfigured()) {
@@ -183,7 +183,7 @@ async function sendArbiterInvitationEmail(params: {
   const resendKey = process.env.RESEND_API_KEY;
   if (resendKey) {
     try {
-      const fromAddress = process.env.EMAIL_FROM || 'OpenVChess <onboarding@resend.dev>';
+      const fromAddress = process.env.EMAIL_FROM || 'Bengal Swiss <onboarding@resend.dev>';
       const res = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: {

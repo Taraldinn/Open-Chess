@@ -7,8 +7,8 @@ export async function GET(
   const { slug, token } = await params;
 
   const manifest = {
-    name: 'Open Chess',
-    short_name: 'Open Chess',
+    name: 'Bengal Swiss',
+    short_name: 'Bengal Swiss',
     start_url: `/t/${encodeURIComponent(slug)}/my/${encodeURIComponent(token)}`,
     scope: '/',
     display: 'standalone',

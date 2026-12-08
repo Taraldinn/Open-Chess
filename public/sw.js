@@ -56,7 +56,7 @@ self.addEventListener('push', (event) => {
   const title =
     typeof payload.title === 'string' && payload.title.trim()
       ? payload.title.trim()
-      : 'Open Chess';
+      : 'Bengal Swiss';
   const body = typeof payload.body === 'string' ? payload.body : '';
   const url = resolveSafeNotificationUrl(payload.url);
   const tag =

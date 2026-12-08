@@ -82,7 +82,7 @@ export default function DocsPage() {
         <div>
           <div className="mb-2 inline-flex items-center gap-2 text-xs font-medium text-primary">
             <BookOpenIcon className="size-4" />
-            <span>OpenVChess Documentation</span>
+            <span>Bengal Swiss Documentation</span>
           </div>
           <h1 className="text-3xl font-bold tracking-tight">User Manual</h1>
           <p className="mt-1 text-sm text-muted-foreground">

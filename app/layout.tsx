@@ -19,7 +19,7 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   authors: [{ name: 'Taraldinn', url: 'https://github.com/Taraldinn' }],
   creator: 'Taraldinn',
-  title: 'OpenVChess — Chess Tournament Manager',
+  title: 'Bengal Swiss — Chess Tournament Manager',
   description:
     'Create and run Swiss, Round Robin, and Knockout chess tournaments with live pairings and standings.',
   manifest: '/manifest.webmanifest',
@@ -28,7 +28,7 @@ export const metadata: Metadata = {
   },
   appleWebApp: {
     capable: true,
-    title: 'Open Chess',
+    title: 'Bengal Swiss',
     statusBarStyle: 'default',
   },
 };

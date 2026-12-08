@@ -6,7 +6,7 @@ import nodemailer, { type Transporter } from 'nodemailer';
  *   SMTP_PORT    587 (STARTTLS) or 25; defaults to 587
  *   SMTP_USER    SMTP username
  *   SMTP_PASS    SMTP password
- *   SMTP_FROM    optional "From" header, e.g. "OpenVChess <noreply@example.com>"
+ *   SMTP_FROM    optional "From" header, e.g. "Bengal Swiss <noreply@example.com>"
  *   SMTP_SECURE  "true" for implicit TLS (port 465); otherwise STARTTLS is used when offered
  */
 

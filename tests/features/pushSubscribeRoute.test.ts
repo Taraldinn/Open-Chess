@@ -163,8 +163,8 @@ describe('PWA manifest and service worker', () => {
     const manifestPath = path.join(process.cwd(), 'public', 'manifest.webmanifest');
     const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
 
-    expect(manifest.name).toBe('Open Chess');
-    expect(manifest.short_name).toBe('Open Chess');
+    expect(manifest.name).toBe('Bengal Swiss');
+    expect(manifest.short_name).toBe('Bengal Swiss');
     expect(manifest.display).toBe('standalone');
     expect(manifest.start_url).toBe('/');
     expect(manifest.background_color).toBe('#09090b');

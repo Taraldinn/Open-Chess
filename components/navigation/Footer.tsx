@@ -30,7 +30,7 @@ export function Footer() {
               className="inline-flex w-fit items-center gap-2 rounded-[10px] font-bold tracking-tight focus-visible:outline-2 focus-visible:outline-ring"
             >
               <BrandMark className="size-[18px]" />
-              <span>OpenVChess</span>
+              <span>Bengal Swiss</span>
             </Link>
             <p className="max-w-sm text-xs leading-relaxed text-muted-foreground">
               Open-source chess tournament manager for over-the-board and online events. Run Swiss,
@@ -163,7 +163,7 @@ export function Footer() {
         </div>
 
         <div className="mt-8 flex flex-col items-center justify-between gap-2 border-t border-border/60 pt-5 text-xs text-muted-foreground sm:flex-row">
-          <p>© {new Date().getFullYear()} OpenVChess · Built for OTB &amp; online chess arbiters</p>
+          <p>© {new Date().getFullYear()} Bengal Swiss · Built for OTB &amp; online chess arbiters</p>
           <div className="flex items-center gap-4">
             <Link href="/docs" className="hover:text-foreground hover:underline">
               User Manual
