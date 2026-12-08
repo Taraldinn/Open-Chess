@@ -100,6 +100,17 @@ export interface TournamentNoticeRow {
   created_at: string;
   /** null = sent to all participants; otherwise only these player ids. */
   recipient_player_ids: string[] | null;
+  email_rule: 'off' | 'fallback' | 'all';
+  email_sent_count: number;
+}
+
+export interface ParticipantContactRow {
+  id: string;
+  tournament_id: string;
+  registration_id: string | null;
+  player_id: string | null;
+  email: string;
+  created_at: string;
 }
 
 export interface PushSubscriptionRow {
@@ -478,6 +489,8 @@ export interface Database {
           created_by?: string | null;
           created_at?: string;
           recipient_player_ids?: string[] | null;
+          email_rule?: 'off' | 'fallback' | 'all';
+          email_sent_count?: number;
         };
         Update: {
           id?: string;
@@ -485,6 +498,27 @@ export interface Database {
           title?: string;
           body?: string;
           created_by?: string | null;
+          created_at?: string;
+          email_rule?: 'off' | 'fallback' | 'all';
+          email_sent_count?: number;
+        };
+      };
+      participant_contacts: {
+        Row: ParticipantContactRow;
+        Insert: {
+          id?: string;
+          tournament_id: string;
+          registration_id?: string | null;
+          player_id?: string | null;
+          email: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          tournament_id?: string;
+          registration_id?: string | null;
+          player_id?: string | null;
+          email?: string;
           created_at?: string;
         };
       };
