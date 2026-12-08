@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { ArrowLeftIcon, ExternalLinkIcon, FlameIcon, ShieldCheckIcon, UsersIcon } from 'lucide-react';
+import { ArrowLeftIcon, BellIcon, ExternalLinkIcon, FlameIcon, SettingsIcon, ShieldCheckIcon, UsersIcon } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -31,6 +31,7 @@ export function TournamentManageHeader({
     if (pathname.includes('/manage/teams')) return 'teams';
     if (pathname.includes('/manage/rounds')) return 'rounds';
     if (pathname.includes('/manage/arbiters')) return 'arbiters';
+    if (pathname.includes('/manage/notices')) return 'notices';
     if (pathname.includes('/manage/settings')) return 'settings';
     return 'players';
   };
@@ -98,6 +99,14 @@ export function TournamentManageHeader({
             <TabsTrigger value="arbiters" className="px-3 pb-2">
               <ShieldCheckIcon />
               Arbiters
+            </TabsTrigger>
+            <TabsTrigger value="notices" className="px-3 pb-2">
+              <BellIcon />
+              Notices
+            </TabsTrigger>
+            <TabsTrigger value="settings" className="px-3 pb-2">
+              <SettingsIcon />
+              Settings
             </TabsTrigger>
           </TabsList>
         </div>

@@ -3,6 +3,7 @@
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import { assertTournamentAdmin } from './authGuards';
+import { generatePortalToken } from '@/lib/notifications/dispatch';
 
 const addPlayerSchema = z.object({
   tournamentId: z.string().uuid(),
@@ -45,6 +46,18 @@ export async function addPlayerAction(input: z.infer<typeof addPlayerSchema>) {
     throw new Error(error.message);
   }
 
+  if (data?.id) {
+    try {
+      await supabase.from('player_portal_tokens').insert({
+        player_id: data.id,
+        tournament_id: validated.tournamentId,
+        token: generatePortalToken(),
+      });
+    } catch (tokenErr) {
+      console.warn('Could not create player portal token:', tokenErr);
+    }
+  }
+
   return { success: true, player: data };
 }
 
@@ -76,6 +89,19 @@ export async function bulkAddPlayersAction(
   if (error) {
     console.error('Error bulk adding players:', error.message);
     throw new Error(error.message);
+  }
+
+  if (data && data.length > 0) {
+    try {
+      const tokenRows = data.map((p: any) => ({
+        player_id: p.id,
+        tournament_id: tournamentId,
+        token: generatePortalToken(),
+      }));
+      await supabase.from('player_portal_tokens').insert(tokenRows);
+    } catch (tokenErr) {
+      console.warn('Could not create bulk player portal tokens:', tokenErr);
+    }
   }
 
   return { success: true, count: data?.length ?? 0 };

@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server';
 import { getFormatEngine, PairingContext, PastGame, PlayerInfo, TeamInfo } from '@/lib/formats';
 import type { GameResult, RoundStatus, TournamentStatus } from '@/types/database';
 import { assertTournamentAdmin } from './authGuards';
+import { notifyRoundPairings } from '@/lib/notifications/dispatch';
 
 export async function startTournamentAction(
   tournamentId: string,
@@ -130,10 +131,10 @@ export async function startTournamentAction(
 export async function publishRoundAction(roundId: string) {
   const supabase = (await createClient()) as any;
 
-  // Retrieve tournament_id for authorization
+  // Retrieve tournament_id and number for authorization and notification
   const { data: round, error: fetchErr } = await supabase
     .from('rounds')
-    .select('tournament_id')
+    .select('tournament_id, number')
     .eq('id', roundId)
     .single();
 
@@ -149,6 +150,13 @@ export async function publishRoundAction(roundId: string) {
     .eq('id', roundId);
 
   if (error) throw new Error(error.message);
+
+  try {
+    await notifyRoundPairings(round.tournament_id, round.number);
+  } catch (err) {
+    console.warn(`Failed to send Round ${round.number} pairing notifications:`, err);
+  }
+
   return { success: true };
 }
 

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import {
+  AlertTriangleIcon,
   BarChart3Icon,
   ClockIcon,
   FlameIcon,
@@ -13,6 +14,7 @@ import {
   TrophyIcon,
   UsersIcon,
 } from 'lucide-react';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { MagicHoverLink } from '@/components/ui/magic-link-button';
@@ -36,6 +38,7 @@ import { RealtimeListener } from '@/components/chess/RealtimeListener';
 import { ExportShareModal } from '@/components/chess/ExportShareModal';
 import { cn } from '@/lib/utils';
 import type { PastGame, PlayerInfo, StandingRow } from '@/lib/formats';
+import type { PublicHomepageConfig } from '@/types/database';
 
 const VALID_TABS = new Set(['overview', 'pairings', 'standings', 'crosstable', 'players', 'info']);
 
@@ -46,6 +49,8 @@ interface Props {
   publicRounds: PublicRoundItem[];
   standings: StandingRow[];
   initialTab?: string;
+  isAdmin?: boolean;
+  homepageEnabled?: boolean;
 }
 
 function Detail({ label, children }: { label: string; children: React.ReactNode }) {
@@ -70,6 +75,8 @@ export function PublicPageClient({
   publicRounds,
   standings,
   initialTab,
+  isAdmin = false,
+  homepageEnabled = true,
 }: Props) {
   const [activeTab, setActiveTab] = useState<string>(
     initialTab && VALID_TABS.has(initialTab) ? initialTab : 'overview'
@@ -107,8 +114,32 @@ export function PublicPageClient({
       ? 'Registration'
       : 'Finished';
 
+  const hp = tournament.settings?.publicHomepage as PublicHomepageConfig | undefined;
+  const headline = hp?.headline?.trim() || '';
+  const announcement = hp?.announcement?.trim() || '';
+  const schedule = hp?.schedule?.trim() || '';
+  const prizes = hp?.prizes?.trim() || '';
+  const contact = hp?.contact?.trim() || '';
+  const hasHomepageDetails = Boolean(announcement || schedule || prizes || contact);
+
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:py-8">
+      {!homepageEnabled && isAdmin && (
+        <Alert className="mb-6 border-amber-500/40 bg-amber-500/10 text-amber-950 dark:text-amber-100">
+          <AlertTriangleIcon className="size-4 text-amber-600 dark:text-amber-400" />
+          <AlertTitle>Admin preview</AlertTitle>
+          <AlertDescription className="text-amber-900/90 dark:text-amber-100/90">
+            Public homepage is currently disabled (or tournament is private). Only tournament
+            admins can see this page.{' '}
+            <Link
+              href={`/t/${tournament.slug}/manage/settings`}
+              className="font-medium underline underline-offset-4"
+            >
+              Manage settings
+            </Link>
+          </AlertDescription>
+        </Alert>
+      )}
       {/* Tournament Masthead */}
       <section className="mb-6 flex flex-col gap-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -228,6 +259,47 @@ export function PublicPageClient({
         </div>
 
         <TabsContent value="overview">
+          {(headline || hasHomepageDetails) && (
+            <section className="mb-5 rounded-xl border bg-card p-5">
+              {headline && (
+                <h2 className="text-lg font-semibold tracking-tight">{headline}</h2>
+              )}
+              {announcement && (
+                <p
+                  className={cn(
+                    'whitespace-pre-line text-sm text-muted-foreground',
+                    headline && 'mt-2'
+                  )}
+                >
+                  {announcement}
+                </p>
+              )}
+              {(schedule || prizes || contact) && (
+                <dl
+                  className={cn(
+                    'grid gap-4 sm:grid-cols-2 lg:grid-cols-3',
+                    (headline || announcement) && 'mt-4 border-t pt-4'
+                  )}
+                >
+                  {schedule && (
+                    <Detail label="Schedule">
+                      <span className="whitespace-pre-line font-normal">{schedule}</span>
+                    </Detail>
+                  )}
+                  {prizes && (
+                    <Detail label="Prizes">
+                      <span className="whitespace-pre-line font-normal">{prizes}</span>
+                    </Detail>
+                  )}
+                  {contact && (
+                    <Detail label="Contact">
+                      <span className="whitespace-pre-line font-normal">{contact}</span>
+                    </Detail>
+                  )}
+                </dl>
+              )}
+            </section>
+          )}
           <div className="grid gap-5 md:grid-cols-2">
             <section className="overflow-hidden rounded-xl border bg-card">
               <div className="flex items-center justify-between border-b px-4 py-3">
@@ -402,6 +474,42 @@ export function PublicPageClient({
                 </div>
               </dl>
             </section>
+            {(headline || hasHomepageDetails) && (
+              <section className="rounded-xl border bg-card p-5 md:col-span-2">
+                <h2 className="mb-4 text-sm font-semibold">Event &amp; homepage info</h2>
+                <dl className="grid gap-4 sm:grid-cols-2">
+                  {headline && (
+                    <div className="flex flex-col gap-0.5 sm:col-span-2">
+                      <dt className="text-xs font-medium text-muted-foreground">Headline</dt>
+                      <dd className="text-sm font-semibold">{headline}</dd>
+                    </div>
+                  )}
+                  {announcement && (
+                    <div className="flex flex-col gap-0.5 sm:col-span-2">
+                      <dt className="text-xs font-medium text-muted-foreground">Announcement</dt>
+                      <dd className="whitespace-pre-line text-sm text-foreground">
+                        {announcement}
+                      </dd>
+                    </div>
+                  )}
+                  {schedule && (
+                    <Detail label="Schedule">
+                      <span className="whitespace-pre-line font-normal">{schedule}</span>
+                    </Detail>
+                  )}
+                  {prizes && (
+                    <Detail label="Prizes">
+                      <span className="whitespace-pre-line font-normal">{prizes}</span>
+                    </Detail>
+                  )}
+                  {contact && (
+                    <Detail label="Contact">
+                      <span className="whitespace-pre-line font-normal">{contact}</span>
+                    </Detail>
+                  )}
+                </dl>
+              </section>
+            )}
           </div>
         </TabsContent>
       </Tabs>

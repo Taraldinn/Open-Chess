@@ -1,8 +1,19 @@
 'use server';
 
+import { revalidatePath } from 'next/cache';
 import { createClient } from '@/lib/supabase/server';
 import type { TournamentFormat, TournamentVisibility, TournamentStatus } from '@/types/database';
-import { createTournamentSchema, type CreateTournamentInput } from '@/lib/validations/tournament';
+import {
+  createTournamentSchema,
+  updateTournamentSchema,
+  type CreateTournamentInput,
+  type UpdateTournamentInput,
+} from '@/lib/validations/tournament';
+import {
+  buildTournamentUpdatePayload,
+  type ExistingTournamentSettings,
+} from '@/lib/tournament-settings';
+import { assertTournamentAdmin } from './authGuards';
 
 function generateSlug(name: string): string {
   const base = name
@@ -163,3 +174,49 @@ export async function getTournamentBySlugAction(slug: string) {
   return t;
 }
 
+export async function updateTournamentAction(
+  tournamentId: string,
+  input: UpdateTournamentInput
+): Promise<{ success: true; slug: string }> {
+  await assertTournamentAdmin(tournamentId);
+  const validated = updateTournamentSchema.parse(input);
+  const supabase = (await createClient()) as any;
+
+  const { data: existing, error: fetchError } = await supabase
+    .from('tournaments')
+    .select('format, total_rounds, current_round, visibility, settings, slug')
+    .eq('id', tournamentId)
+    .single();
+
+  if (fetchError || !existing) {
+    console.error('Supabase fetch tournament error:', fetchError?.message);
+    throw new Error(fetchError?.message || 'Tournament not found');
+  }
+
+  const payload = buildTournamentUpdatePayload(
+    {
+      format: existing.format,
+      total_rounds: existing.total_rounds,
+      current_round: existing.current_round ?? 0,
+      visibility: existing.visibility,
+      settings: (existing.settings ?? {}) as ExistingTournamentSettings,
+    },
+    validated
+  );
+
+  const { error: updateError } = await supabase
+    .from('tournaments')
+    .update(payload)
+    .eq('id', tournamentId);
+
+  if (updateError) {
+    console.error('Supabase update tournament error:', updateError.message);
+    throw new Error(updateError.message);
+  }
+
+  revalidatePath(`/t/${existing.slug}`);
+  revalidatePath(`/t/${existing.slug}/manage/settings`);
+  revalidatePath('/dashboard');
+
+  return { success: true, slug: existing.slug };
+}

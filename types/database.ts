@@ -75,6 +75,42 @@ export interface PendingResultReport {
   reportedAt: string;
 }
 
+export interface PublicHomepageConfig {
+  enabled: boolean;
+  headline?: string;
+  announcement?: string;
+  schedule?: string;
+  prizes?: string;
+  contact?: string;
+}
+
+export interface PlayerPortalTokenRow {
+  player_id: string;
+  tournament_id: string;
+  token: string;
+  created_at: string;
+}
+
+export interface TournamentNoticeRow {
+  id: string;
+  tournament_id: string;
+  title: string;
+  body: string;
+  created_by: string | null;
+  created_at: string;
+}
+
+export interface PushSubscriptionRow {
+  id: string;
+  tournament_id: string;
+  player_id: string;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  user_agent: string | null;
+  created_at: string;
+}
+
 export interface TournamentSettings {
   winPoints: number;
   drawPoints: number;
@@ -93,6 +129,7 @@ export interface TournamentSettings {
   arbiterInviteToken?: string;
   coArbiters?: CoArbiterInfo[];
   pendingResultReports?: Record<string, PendingResultReport>;
+  publicHomepage?: PublicHomepageConfig;
 }
 
 
@@ -414,6 +451,63 @@ export interface Database {
           created_at?: string;
         };
       };
+      player_portal_tokens: {
+        Row: PlayerPortalTokenRow;
+        Insert: {
+          player_id: string;
+          tournament_id: string;
+          token: string;
+          created_at?: string;
+        };
+        Update: {
+          player_id?: string;
+          tournament_id?: string;
+          token?: string;
+          created_at?: string;
+        };
+      };
+      tournament_notices: {
+        Row: TournamentNoticeRow;
+        Insert: {
+          id?: string;
+          tournament_id: string;
+          title: string;
+          body: string;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          tournament_id?: string;
+          title?: string;
+          body?: string;
+          created_by?: string | null;
+          created_at?: string;
+        };
+      };
+      push_subscriptions: {
+        Row: PushSubscriptionRow;
+        Insert: {
+          id?: string;
+          tournament_id: string;
+          player_id: string;
+          endpoint: string;
+          p256dh: string;
+          auth: string;
+          user_agent?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          tournament_id?: string;
+          player_id?: string;
+          endpoint?: string;
+          p256dh?: string;
+          auth?: string;
+          user_agent?: string | null;
+          created_at?: string;
+        };
+      };
     };
 
     Views: Record<string, never>;
@@ -421,6 +515,27 @@ export interface Database {
       is_tournament_admin: {
         Args: { t_id: string };
         Returns: boolean;
+      };
+      resolve_player_portal: {
+        Args: { p_slug: string; p_token: string };
+        Returns: { player_id: string; tournament_id: string }[];
+      };
+      upsert_push_subscription: {
+        Args: {
+          p_portal_token: string;
+          p_endpoint: string;
+          p_p256dh: string;
+          p_auth: string;
+          p_user_agent?: string | null;
+        };
+        Returns: undefined;
+      };
+      delete_push_subscription: {
+        Args: {
+          p_portal_token: string;
+          p_endpoint: string;
+        };
+        Returns: undefined;
       };
     };
     Enums: {

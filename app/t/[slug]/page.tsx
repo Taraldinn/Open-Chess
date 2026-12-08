@@ -1,6 +1,9 @@
 import { notFound } from 'next/navigation';
 import { getTournamentBySlugAction } from '@/lib/actions/tournaments';
+import { verifyUserIsTournamentAdmin } from '@/lib/actions/authGuards';
+import { isPublicHomepageEnabled } from '@/lib/tournament-settings';
 import { computeStandingsEngine } from '@/lib/tiebreaks/engine';
+import { PublicHomepageUnavailable } from '@/components/chess/PublicHomepageUnavailable';
 import type { PublicRoundItem } from '@/components/chess/PublicPairings';
 import { PublicPageClient } from './PublicPageClient';
 import type { PastGame, PlayerInfo } from '@/lib/formats';
@@ -17,6 +20,13 @@ export default async function PublicTournamentPage({ params, searchParams }: Pro
 
   if (!tournament) {
     notFound();
+  }
+
+  const homepageEnabled = isPublicHomepageEnabled(tournament);
+  const isAdmin = homepageEnabled ? false : await verifyUserIsTournamentAdmin(slug);
+
+  if (!homepageEnabled && !isAdmin) {
+    return <PublicHomepageUnavailable />;
   }
 
   const players: PlayerInfo[] = (tournament.players || []).map((p: any) => ({
@@ -79,6 +89,8 @@ export default async function PublicTournamentPage({ params, searchParams }: Pro
       publicRounds={publicRounds}
       standings={standings}
       initialTab={resolvedSearchParams.tab}
+      isAdmin={isAdmin}
+      homepageEnabled={homepageEnabled}
     />
   );
 }
