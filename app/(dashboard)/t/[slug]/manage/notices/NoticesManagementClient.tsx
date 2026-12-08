@@ -15,8 +15,16 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Textarea } from '@/components/ui/textarea';
+import { MarkdownContent } from '@/components/notices/MarkdownContent';
+import { MarkdownEditor } from '@/components/notices/MarkdownEditor';
 import { notify } from '@/lib/notify';
 import { sendTournamentNoticeAction } from '@/lib/actions/notifications';
+import { uploadNoticeImageAction } from '@/lib/actions/noticeImages';
+import { resolveEmailRecipients, type EmailRule } from '@/lib/email/recipients';
+
+const MAX_BODY = 10000;
+const MAX_EXTRA_EMAILS = 50;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export interface TournamentNoticeItem {
   id: string;
@@ -26,6 +34,13 @@ export interface TournamentNoticeItem {
   created_by: string | null;
   created_at: string;
   recipient_player_ids: string[] | null;
+  email_rule?: EmailRule;
+  email_sent_count?: number;
+}
+
+export interface NoticeAudienceInfo {
+  players: { id: string; hasEmail: boolean; hasPush: boolean }[];
+  smtpConfigured: boolean;
 }
 
 export interface NoticeRecipientOption {
@@ -44,6 +59,7 @@ interface NoticesManagementClientProps {
   initialNotices: TournamentNoticeItem[];
   initialSubscriberCount: number;
   players: NoticeRecipientOption[];
+  audience: NoticeAudienceInfo;
 }
 
 function formatNoticeTimestamp(iso: string): string {
@@ -62,6 +78,7 @@ export function NoticesManagementClient({
   initialNotices,
   initialSubscriberCount,
   players,
+  audience,
 }: NoticesManagementClientProps) {
   const [notices, setNotices] = useState<TournamentNoticeItem[]>(initialNotices);
   const [subscriberCount, setSubscriberCount] = useState<number>(initialSubscriberCount);
@@ -74,6 +91,9 @@ export function NoticesManagementClient({
   const [recipientMode, setRecipientMode] = useState<RecipientMode>('all');
   const [selectedPlayerIds, setSelectedPlayerIds] = useState<string[]>([]);
   const [playerSearch, setPlayerSearch] = useState('');
+
+  const [emailRule, setEmailRule] = useState<EmailRule>('fallback');
+  const [extraEmailsText, setExtraEmailsText] = useState('');
 
   const sortedPlayers = [...players].sort((a, b) => a.name.localeCompare(b.name));
   const visiblePlayers = sortedPlayers.filter((p) =>
@@ -93,13 +113,47 @@ export function NoticesManagementClient({
     );
   };
 
+  const smtpConfigured = audience.smtpConfigured;
+  const effectiveRule: EmailRule = smtpConfigured ? emailRule : 'off';
+
+  const extraEmails = extraEmailsText
+    .split(/[\s,;]+/)
+    .map((e) => e.trim())
+    .filter(Boolean);
+  const invalidExtras = extraEmails.filter((e) => !EMAIL_PATTERN.test(e));
+  const extrasValid =
+    !smtpConfigured ||
+    (invalidExtras.length === 0 && extraEmails.length <= MAX_EXTRA_EMAILS);
+
+  const emailPreview = resolveEmailRecipients({
+    rule: effectiveRule,
+    audiencePlayerIds: recipientMode === 'selected' ? selectedPlayerIds : null,
+    players: audience.players.map((p) => ({ id: p.id, name: '' })),
+    emailByPlayerId: Object.fromEntries(
+      audience.players.filter((p) => p.hasEmail).map((p) => [p.id, 'on-file'])
+    ),
+    subscribedPlayerIds: new Set(
+      audience.players.filter((p) => p.hasPush).map((p) => p.id)
+    ),
+    extraEmails: [],
+  });
+
   const trimmedTitle = title.trim();
   const trimmedBody = body.trim();
   const canSubmit =
     !isSending &&
     trimmedTitle.length >= 2 &&
     trimmedBody.length >= 2 &&
-    recipientsValid;
+    trimmedBody.length <= MAX_BODY &&
+    recipientsValid &&
+    extrasValid;
+
+  const uploadImage = async (file: File) => {
+    const fd = new FormData();
+    fd.set('file', file);
+    const { url } = await uploadNoticeImageAction(tournament.id, fd);
+    return url;
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -114,6 +168,8 @@ export function NoticesManagementClient({
         body: trimmedBody,
         recipientMode,
         playerIds: recipientMode === 'selected' ? selectedPlayerIds : [],
+        emailRule: effectiveRule,
+        extraEmails: smtpConfigured ? extraEmails : [],
       });
 
       if (res.notice) {
@@ -126,19 +182,26 @@ export function NoticesManagementClient({
 
       setTitle('');
       setBody('');
+      setExtraEmailsText('');
 
-      const audience =
+      const audienceText =
         recipientMode === 'selected'
           ? `${selectedPlayerIds.length} selected ${selectedPlayerIds.length === 1 ? 'participant' : 'participants'}`
           : 'all participants';
 
+      const emailFailedCount = res.emailFailed?.length ?? 0;
+      const emailNote =
+        res.emailSent > 0 || emailFailedCount > 0
+          ? ` Emailed ${res.emailSent}${emailFailedCount > 0 ? `, ${emailFailedCount} failed` : ''}.`
+          : '';
+
       notify({
-        title: 'Notice sent',
+        title: emailFailedCount > 0 ? 'Notice sent, some emails failed' : 'Notice sent',
         message:
-          res.sentCount > 0
-            ? `Sent to ${audience}, pushed to ${res.sentCount} subscribed ${res.sentCount === 1 ? 'device' : 'devices'}.`
-            : `Notice published for ${audience}.`,
-        color: 'green',
+          (res.sentCount > 0
+            ? `Sent to ${audienceText}, pushed to ${res.sentCount} subscribed ${res.sentCount === 1 ? 'device' : 'devices'}.`
+            : `Notice published for ${audienceText}.`) + emailNote,
+        color: emailFailedCount > 0 ? 'orange' : 'green',
       });
     } catch (err: any) {
       const msg = err?.message || 'Could not send notification.';
@@ -164,9 +227,9 @@ export function NoticesManagementClient({
         <CardHeader>
           <CardTitle className="text-lg">Send a notice</CardTitle>
           <CardDescription>
-            Posts to the player portal and pushes to{' '}
+            Posts to the player portal, pushes to{' '}
             <span className="tabular-nums">{subscriberCount}</span> subscribed{' '}
-            {subscriberCount === 1 ? 'device' : 'devices'}.
+            {subscriberCount === 1 ? 'device' : 'devices'}, and can be emailed.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -186,14 +249,13 @@ export function NoticesManagementClient({
 
             <div className="space-y-1.5">
               <Label htmlFor="notice-body">Message</Label>
-              <Textarea
+              <MarkdownEditor
                 id="notice-body"
-                placeholder="Room changes, schedule updates, arbiter announcements"
+                placeholder="Room changes, schedule updates, arbiter announcements. Markdown and images supported."
                 value={body}
-                onChange={(e) => setBody(e.currentTarget.value)}
-                rows={4}
-                maxLength={2000}
-                required
+                onChange={setBody}
+                onUploadImage={uploadImage}
+                maxLength={MAX_BODY}
                 disabled={isSending}
               />
             </div>
@@ -294,6 +356,78 @@ export function NoticesManagementClient({
               )}
             </div>
 
+            <div className="space-y-2">
+              <Label id="email-rule-label">Email</Label>
+              <RadioGroup
+                aria-labelledby="email-rule-label"
+                value={effectiveRule}
+                onValueChange={(value) => setEmailRule(value as EmailRule)}
+                disabled={isSending || !smtpConfigured}
+                className="space-y-1.5"
+              >
+                {(
+                  [
+                    ['fallback', 'Fallback only', 'Email people who have no push-enabled device'],
+                    ['all', 'Everyone with an email', 'Email all, even if they also get the push'],
+                    ['off', 'Off', 'Portal and push only'],
+                  ] as const
+                ).map(([value, label, hint]) => (
+                  <label
+                    key={value}
+                    htmlFor={`email-rule-${value}`}
+                    className="flex cursor-pointer items-start gap-2 text-sm"
+                  >
+                    <RadioGroupItem id={`email-rule-${value}`} value={value} className="mt-0.5" />
+                    <span>
+                      {label}
+                      <span className="block text-xs text-muted-foreground">{hint}</span>
+                    </span>
+                  </label>
+                ))}
+              </RadioGroup>
+              {smtpConfigured ? (
+                effectiveRule !== 'off' && (
+                  <p className="text-xs text-muted-foreground tabular-nums">
+                    {emailPreview.recipients.length}{' '}
+                    {emailPreview.recipients.length === 1 ? 'participant' : 'participants'} will be
+                    emailed, {emailPreview.skippedNoEmail} without an email address{' '}
+                    {emailPreview.skippedNoEmail === 1 ? 'is' : 'are'} skipped.
+                  </p>
+                )
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  Email is not set up on this server (SMTP is not configured), so notices go to
+                  the portal and push only.
+                </p>
+              )}
+
+              <div className="space-y-1.5 pt-1">
+                <Label htmlFor="notice-extra-emails">Additional email addresses</Label>
+                <Textarea
+                  id="notice-extra-emails"
+                  placeholder="coach@example.com, parent@example.com"
+                  value={extraEmailsText}
+                  onChange={(e) => setExtraEmailsText(e.currentTarget.value)}
+                  rows={2}
+                  disabled={isSending || !smtpConfigured}
+                />
+                {smtpConfigured && invalidExtras.length > 0 && (
+                  <p className="text-xs text-destructive">
+                    Not a valid email: {invalidExtras.slice(0, 3).join(', ')}
+                    {invalidExtras.length > 3 ? '…' : ''}
+                  </p>
+                )}
+                {smtpConfigured && extraEmails.length > MAX_EXTRA_EMAILS && (
+                  <p className="text-xs text-destructive">
+                    At most {MAX_EXTRA_EMAILS} addresses per notice.
+                  </p>
+                )}
+                <p className="text-xs text-muted-foreground">
+                  Always emailed when listed, whatever the choice above. They get the message without a private link.
+                </p>
+              </div>
+            </div>
+
             {error && (
               <p className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
                 {error}
@@ -328,15 +462,16 @@ export function NoticesManagementClient({
               {notices.map((notice) => (
                 <div key={notice.id} className="space-y-1 p-4">
                   <h3 className="font-semibold leading-snug">{notice.title}</h3>
-                  <p className="whitespace-pre-wrap text-sm text-muted-foreground">
-                    {notice.body}
-                  </p>
+                  <MarkdownContent markdown={notice.body} className="text-muted-foreground" />
                   <p
                     suppressHydrationWarning
                     className="text-xs text-muted-foreground tabular-nums"
                   >
                     {formatNoticeTimestamp(notice.created_at)} ·{' '}
                     {audienceLabel(notice.recipient_player_ids)}
+                    {(notice.email_sent_count ?? 0) > 0
+                      ? ` · Emailed ${notice.email_sent_count}`
+                      : ''}
                   </p>
                 </div>
               ))}
