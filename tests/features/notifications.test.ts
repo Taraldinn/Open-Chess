@@ -205,7 +205,36 @@ async function generateVapidTestKeys(): Promise<VapidConfig> {
   };
 }
 
-async function generateSubscriberKeys(): Promise<{ p256dh: string; auth: string }> {
+function fromBase64Url(input: string): Uint8Array<ArrayBuffer> {
+  const normalized = input.replace(/-/g, '+').replace(/_/g, '/');
+  const padding = (4 - (normalized.length % 4)) % 4;
+  const padded = normalized + '='.repeat(padding);
+  const binary = atob(padded);
+  const bytes = new Uint8Array(new ArrayBuffer(binary.length));
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function concatTestBytes(...chunks: Uint8Array[]): Uint8Array<ArrayBuffer> {
+  const total = chunks.reduce((sum, c) => sum + c.byteLength, 0);
+  const out = new Uint8Array(new ArrayBuffer(total));
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
+}
+
+async function generateSubscriberKeys(): Promise<{
+  p256dh: string;
+  auth: string;
+  privateKey: CryptoKey;
+  publicKeyBytes: Uint8Array<ArrayBuffer>;
+  authBytes: Uint8Array<ArrayBuffer>;
+}> {
   const keyPair = await crypto.subtle.generateKey(
     { name: 'ECDH', namedCurve: 'P-256' },
     true,
@@ -214,11 +243,125 @@ async function generateSubscriberKeys(): Promise<{ p256dh: string; auth: string 
   const publicRaw = new Uint8Array(
     await crypto.subtle.exportKey('raw', keyPair.publicKey)
   );
-  const auth = crypto.getRandomValues(new Uint8Array(16));
+  const auth = crypto.getRandomValues(new Uint8Array(new ArrayBuffer(16)));
   return {
     p256dh: toBase64Url(publicRaw),
     auth: toBase64Url(auth),
+    privateKey: keyPair.privateKey,
+    publicKeyBytes: publicRaw,
+    authBytes: auth,
   };
+}
+
+async function decryptAes128GcmPayload(
+  body: Uint8Array,
+  subscriberPrivateKey: CryptoKey,
+  uaPublicBytes: Uint8Array<ArrayBuffer>,
+  authSecret: Uint8Array<ArrayBuffer>
+): Promise<unknown> {
+  const salt = new Uint8Array(body.subarray(0, 16));
+  const view = new DataView(body.buffer, body.byteOffset, body.byteLength);
+  const rs = view.getUint32(16, false);
+  const idlen = body[20];
+  expect(rs).toBe(4096);
+  expect(idlen).toBe(65);
+
+  const asPublicBytes = new Uint8Array(body.subarray(21, 21 + idlen));
+  const ciphertext = new Uint8Array(body.subarray(21 + idlen));
+
+  const asPublicKey = await crypto.subtle.importKey(
+    'raw',
+    asPublicBytes,
+    { name: 'ECDH', namedCurve: 'P-256' },
+    false,
+    []
+  );
+
+  const ecdhSecret = new Uint8Array(
+    await crypto.subtle.deriveBits(
+      { name: 'ECDH', public: asPublicKey },
+      subscriberPrivateKey,
+      256
+    )
+  );
+
+  const encoder = new TextEncoder();
+  const keyInfo = concatTestBytes(
+    encoder.encode('WebPush: info\0'),
+    uaPublicBytes,
+    asPublicBytes
+  );
+  const ecdhHkdfKey = await crypto.subtle.importKey(
+    'raw',
+    ecdhSecret,
+    'HKDF',
+    false,
+    ['deriveBits']
+  );
+  const ikm = new Uint8Array(
+    await crypto.subtle.deriveBits(
+      {
+        name: 'HKDF',
+        hash: 'SHA-256',
+        salt: authSecret,
+        info: keyInfo,
+      },
+      ecdhHkdfKey,
+      256
+    )
+  );
+
+  const prkHkdfKey = await crypto.subtle.importKey(
+    'raw',
+    ikm,
+    'HKDF',
+    false,
+    ['deriveBits']
+  );
+
+  const cekBytes = new Uint8Array(
+    await crypto.subtle.deriveBits(
+      {
+        name: 'HKDF',
+        hash: 'SHA-256',
+        salt,
+        info: encoder.encode('Content-Encoding: aes128gcm\0'),
+      },
+      prkHkdfKey,
+      128
+    )
+  );
+  const nonceBytes = new Uint8Array(
+    await crypto.subtle.deriveBits(
+      {
+        name: 'HKDF',
+        hash: 'SHA-256',
+        salt,
+        info: encoder.encode('Content-Encoding: nonce\0'),
+      },
+      prkHkdfKey,
+      96
+    )
+  );
+
+  const cekKey = await crypto.subtle.importKey(
+    'raw',
+    cekBytes,
+    { name: 'AES-GCM' },
+    false,
+    ['decrypt']
+  );
+  const paddedPlaintext = new Uint8Array(
+    await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: nonceBytes },
+      cekKey,
+      ciphertext
+    )
+  );
+
+  expect(paddedPlaintext[paddedPlaintext.length - 1]).toBe(0x02);
+  const jsonBytes = paddedPlaintext.subarray(0, paddedPlaintext.length - 1);
+  return JSON.parse(new TextDecoder().decode(jsonBytes));
 }
 
 describe('Notification formatters', () => {
@@ -318,10 +461,15 @@ describe('getVapidConfig', () => {
 });
 
 describe('sendWebPush', () => {
-  it('sends an aes128gcm-encrypted POST request with VAPID Authorization and TTL headers', async () => {
+  it('sends an aes128gcm-encrypted POST request with verified VAPID JWT and decryptable payload', async () => {
     const vapid = await generateVapidTestKeys();
     const subscriber = await generateSubscriberKeys();
     const endpoint = 'https://fcm.googleapis.com/fcm/send/test-sub-123';
+    const inputPayload = {
+      title: 'Round 1 Pairing',
+      body: 'Board 1 · White vs GM Alpha (2600)',
+      url: '/t/open/my/tok1',
+    };
 
     const mockFetch = vi.fn(async () => new Response(null, { status: 201 }));
 
@@ -331,11 +479,7 @@ describe('sendWebPush', () => {
         p256dh: subscriber.p256dh,
         auth: subscriber.auth,
       },
-      {
-        title: 'Round 1 Pairing',
-        body: 'Board 1 · White vs GM Alpha (2600)',
-        url: '/t/open/my/tok1',
-      },
+      inputPayload,
       vapid,
       mockFetch as unknown as typeof fetch
     );
@@ -351,16 +495,51 @@ describe('sendWebPush', () => {
     expect(init.method).toBe('POST');
 
     const headers = new Headers(init.headers);
-    const authHeader = headers.get('Authorization');
-    expect(authHeader).toMatch(/^vapid t=[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+, k=[A-Za-z0-9_-]+$/);
-    expect(authHeader).toContain(`k=${vapid.publicKey}`);
+    const authHeader = headers.get('Authorization') ?? '';
+    const match = authHeader.match(
+      /^vapid t=([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+), k=([A-Za-z0-9_-]+)$/
+    );
+    expect(match).not.toBeNull();
+    expect(match![2]).toBe(vapid.publicKey);
+
+    // Verify ES256 VAPID JWT signature and claims
+    const jwt = match![1];
+    const [jwtHeaderB64, jwtPayloadB64, jwtSigB64] = jwt.split('.');
+    const vapidPublicKey = await crypto.subtle.importKey(
+      'raw',
+      fromBase64Url(vapid.publicKey),
+      { name: 'ECDSA', namedCurve: 'P-256' },
+      false,
+      ['verify']
+    );
+    const isSigValid = await crypto.subtle.verify(
+      { name: 'ECDSA', hash: 'SHA-256' },
+      vapidPublicKey,
+      fromBase64Url(jwtSigB64),
+      new TextEncoder().encode(`${jwtHeaderB64}.${jwtPayloadB64}`)
+    );
+    expect(isSigValid).toBe(true);
+
+    const claims = JSON.parse(
+      new TextDecoder().decode(fromBase64Url(jwtPayloadB64))
+    ) as { aud: string; exp: number; sub: string };
+    expect(claims.aud).toBe('https://fcm.googleapis.com');
+    expect(claims.sub).toBe(vapid.subject);
+    expect(claims.exp).toBeGreaterThan(Math.floor(Date.now() / 1000));
+
     expect(headers.get('Content-Encoding')).toBe('aes128gcm');
     expect(Number(headers.get('TTL'))).toBeGreaterThan(0);
 
+    // Decrypt aes128gcm body and verify round-tripped JSON payload
     expect(init.body).toBeInstanceOf(Uint8Array);
     const bodyBytes = init.body as Uint8Array;
-    // 86-byte aes128gcm header + at least 1 byte ciphertext + 16-byte GCM tag
-    expect(bodyBytes.byteLength).toBeGreaterThan(86 + 16);
+    const decrypted = await decryptAes128GcmPayload(
+      bodyBytes,
+      subscriber.privateKey,
+      subscriber.publicKeyBytes,
+      subscriber.authBytes
+    );
+    expect(decrypted).toEqual(inputPayload);
   });
 
   it('returns { ok: false, gone: true, status: 410 } when push service responds with 410 Gone', async () => {
@@ -386,5 +565,70 @@ describe('sendWebPush', () => {
     );
 
     expect(result).toEqual({ ok: false, gone: true, status: 410 });
+  });
+
+  it('returns { ok: false, gone: false, status: 0, error } when fetch throws a network error', async () => {
+    const vapid = await generateVapidTestKeys();
+    const subscriber = await generateSubscriberKeys();
+    const endpoint = 'https://fcm.googleapis.com/fcm/send/network-fail';
+
+    const mockFetch = vi.fn(async () => {
+      throw new Error('DNS lookup failed');
+    });
+
+    const result = await sendWebPush(
+      {
+        endpoint,
+        p256dh: subscriber.p256dh,
+        auth: subscriber.auth,
+      },
+      {
+        title: 'Round 3',
+        body: 'Pairing ready',
+      },
+      vapid,
+      mockFetch as unknown as typeof fetch
+    );
+
+    expect(result).toEqual({
+      ok: false,
+      gone: false,
+      status: 0,
+      error: 'DNS lookup failed',
+    });
+  });
+
+  it('rejects subscriber auth secrets that are not 16 bytes', async () => {
+    const vapid = await generateVapidTestKeys();
+    const subscriber = await generateSubscriberKeys();
+
+    await expect(
+      sendWebPush(
+        {
+          endpoint: 'https://fcm.googleapis.com/fcm/send/bad-auth',
+          p256dh: subscriber.p256dh,
+          auth: toBase64Url(new Uint8Array(8)),
+        },
+        { title: 'Test', body: 'Body' },
+        vapid
+      )
+    ).rejects.toThrow(/16 bytes/);
+  });
+
+  it('rejects payloads that exceed the single aes128gcm record size', async () => {
+    const vapid = await generateVapidTestKeys();
+    const subscriber = await generateSubscriberKeys();
+
+    await expect(
+      sendWebPush(
+        {
+          endpoint: 'https://fcm.googleapis.com/fcm/send/oversized',
+          p256dh: subscriber.p256dh,
+          auth: subscriber.auth,
+        },
+        { title: 'Oversized', body: 'x'.repeat(4100) },
+        vapid
+      )
+    ).rejects.toThrow(/record size/);
   });
 });

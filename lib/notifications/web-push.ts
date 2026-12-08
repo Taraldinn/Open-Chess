@@ -213,6 +213,9 @@ async function encryptPayloadAes128Gcm(
     throw new Error('Invalid subscriber p256dh key: expected 65-byte uncompressed P-256 point');
   }
   const authSecret = base64UrlDecode(target.auth);
+  if (authSecret.byteLength !== 16) {
+    throw new Error('Invalid subscriber auth secret: expected 16 bytes');
+  }
 
   const asKeyPair = await crypto.subtle.generateKey(
     { name: 'ECDH', namedCurve: 'P-256' },
@@ -315,6 +318,11 @@ async function encryptPayloadAes128Gcm(
     encodeUtf8(JSON.stringify(payload)),
     new Uint8Array([0x02])
   );
+  if (plaintext.byteLength + 16 > RECORD_SIZE) {
+    throw new Error(
+      `Push payload exceeds maximum single-record size (${RECORD_SIZE - 16} bytes)`
+    );
+  }
 
   const ciphertext = new Uint8Array(
     await crypto.subtle.encrypt(
@@ -346,17 +354,27 @@ export async function sendWebPush(
     encryptPayloadAes128Gcm(target, payload),
   ]);
 
-  const response = await fetchImpl(target.endpoint, {
-    method: 'POST',
-    headers: {
-      Authorization: `vapid t=${jwt}, k=${vapid.publicKey}`,
-      'Content-Encoding': 'aes128gcm',
-      'Content-Type': 'application/octet-stream',
-      TTL: '86400',
-      Urgency: 'high',
-    },
-    body: encryptedBody,
-  });
+  let response: Response;
+  try {
+    response = await fetchImpl(target.endpoint, {
+      method: 'POST',
+      headers: {
+        Authorization: `vapid t=${jwt}, k=${vapid.publicKey}`,
+        'Content-Encoding': 'aes128gcm',
+        'Content-Type': 'application/octet-stream',
+        TTL: '86400',
+        Urgency: 'high',
+      },
+      body: encryptedBody,
+    });
+  } catch (err) {
+    return {
+      ok: false,
+      gone: false,
+      status: 0,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
 
   if (response.ok) {
     return {
