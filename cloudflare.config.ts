@@ -29,6 +29,9 @@ export default defineConfig({
     compatibilityDate: COMPATIBILITY_DATE,
     compatibilityFlags: ["nodejs_compat"],
     domains: ["swiss.mimentbd.com"],
+    // Match the dashboard, which keeps the workers.dev URL and preview URLs on.
+    workersDev: true,
+    previewUrls: true,
     assets: {
       htmlHandling: "none",
       notFoundHandling: "none",
