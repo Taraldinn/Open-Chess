@@ -1,13 +1,22 @@
 import { bindings, defineConfig, defineWorker } from "cf/config";
 import { createWorkersResponseStoreServiceBindingConfig } from "@vinext/cloudflare/cache/config";
 
+// Worker names. The response store must be deployed before the main Worker,
+// because the main Worker binds to it.
+const WORKER_NAME = "swiss";
+const RESPONSE_STORE_NAME = "swiss-response-store";
+const COMPATIBILITY_DATE = "2026-10-29";
+
+// Variables and secrets (Supabase, VAPID, SMTP, ...) live in the Cloudflare
+// dashboard under "Variables and Secrets". Do not declare them here.
+
 const responseStore = await createWorkersResponseStoreServiceBindingConfig({
   worker: {
-    name: "swiss-response-store",
-    compatibilityDate: "2026-10-29",
+    name: RESPONSE_STORE_NAME,
+    compatibilityDate: COMPATIBILITY_DATE,
     compatibilityFlags: ["nodejs_compat"],
   },
-  bucket: "swiss-response-store-cache-bodies",
+  bucket: `${RESPONSE_STORE_NAME}-cache-bodies`,
 });
 
 export const responseStoreServiceBinding = responseStore.serviceBindingWorker;
@@ -15,10 +24,11 @@ export const responseStoreServiceBinding = responseStore.serviceBindingWorker;
 export default defineConfig({
   worker: defineWorker({
     ...responseStore.applicationWorker,
-    name: "swiss",
+    name: WORKER_NAME,
     entrypoint: "vinext/server/fetch-handler",
-    compatibilityDate: "2026-10-29",
+    compatibilityDate: COMPATIBILITY_DATE,
     compatibilityFlags: ["nodejs_compat"],
+    domains: ["swiss.mimentbd.com"],
     assets: {
       htmlHandling: "none",
       notFoundHandling: "none",
