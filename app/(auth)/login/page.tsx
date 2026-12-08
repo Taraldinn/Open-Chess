@@ -19,6 +19,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Separator } from '@/components/ui/separator';
+import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { notify } from '@/lib/notify';
 import { createClient } from '@/lib/supabase/client';
@@ -437,7 +438,20 @@ export default function LoginPage() {
         <ArrowLeftIcon />
         Home
       </Link>
-      <Suspense fallback={<Card className="p-8 text-sm text-muted-foreground">Loading...</Card>}>
+      <Suspense
+        fallback={
+          <Card className="p-6">
+            <div className="flex flex-col items-center gap-3">
+              <Skeleton className="size-8 rounded-md" />
+              <Skeleton className="h-6 w-44" />
+              <Skeleton className="h-4 w-64" />
+              <Skeleton className="mt-2 h-10 w-full" />
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 w-full" />
+            </div>
+          </Card>
+        }
+      >
         <LoginForm />
       </Suspense>
     </div>
