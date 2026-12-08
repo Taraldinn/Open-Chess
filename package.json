@@ -1,5 +1,5 @@
 {
-  "name": "chessflow",
+  "name": "swiss",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -13,7 +13,7 @@
     "build:vinext": "vite build",
     "start:vinext": "vite preview",
     "deploy:vinext": "vinext-cloudflare deploy",
-    "deploy:response-store": "cf deploy --prebuilt --mode production --worker chessflow-response-store"
+    "deploy:response-store": "cf deploy --prebuilt --mode production --worker swiss-response-store"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
