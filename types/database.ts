@@ -84,6 +84,13 @@ export interface PublicHomepageConfig {
   contact?: string;
 }
 
+export interface PlayerPortalTokenRow {
+  player_id: string;
+  tournament_id: string;
+  token: string;
+  created_at: string;
+}
+
 export interface TournamentNoticeRow {
   id: string;
   tournament_id: string;
@@ -269,7 +276,6 @@ export interface Database {
           status: PlayerStatus;
           checked_in: boolean;
           withdrawn_after_round: number | null;
-          portal_token?: string | null;
           created_at: string;
         };
         Insert: {
@@ -289,7 +295,6 @@ export interface Database {
           status?: PlayerStatus;
           checked_in?: boolean;
           withdrawn_after_round?: number | null;
-          portal_token?: string | null;
           created_at?: string;
         };
         Update: {
@@ -309,7 +314,6 @@ export interface Database {
           status?: PlayerStatus;
           checked_in?: boolean;
           withdrawn_after_round?: number | null;
-          portal_token?: string | null;
           created_at?: string;
         };
       };
@@ -447,6 +451,21 @@ export interface Database {
           created_at?: string;
         };
       };
+      player_portal_tokens: {
+        Row: PlayerPortalTokenRow;
+        Insert: {
+          player_id: string;
+          tournament_id: string;
+          token: string;
+          created_at?: string;
+        };
+        Update: {
+          player_id?: string;
+          tournament_id?: string;
+          token?: string;
+          created_at?: string;
+        };
+      };
       tournament_notices: {
         Row: TournamentNoticeRow;
         Insert: {
@@ -496,6 +515,27 @@ export interface Database {
       is_tournament_admin: {
         Args: { t_id: string };
         Returns: boolean;
+      };
+      resolve_player_portal: {
+        Args: { p_slug: string; p_token: string };
+        Returns: { player_id: string; tournament_id: string }[];
+      };
+      upsert_push_subscription: {
+        Args: {
+          p_portal_token: string;
+          p_endpoint: string;
+          p_p256dh: string;
+          p_auth: string;
+          p_user_agent?: string | null;
+        };
+        Returns: undefined;
+      };
+      delete_push_subscription: {
+        Args: {
+          p_portal_token: string;
+          p_endpoint: string;
+        };
+        Returns: undefined;
       };
     };
     Enums: {

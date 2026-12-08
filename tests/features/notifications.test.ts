@@ -63,73 +63,109 @@ describe('Notification validation schemas', () => {
   });
 
   describe('pushSubscriptionSchema', () => {
-    it('accepts a valid Web Push subscription payload', () => {
+    it('accepts a valid https Web Push subscription payload and trims fields', () => {
       const result = pushSubscriptionSchema.safeParse({
-        token: 'portal_token_abc123',
-        endpoint: 'https://fcm.googleapis.com/fcm/send/sample-endpoint-id',
+        token: '  portal_token_abc123  ',
+        endpoint: '  https://fcm.googleapis.com/fcm/send/sample-endpoint-id  ',
         keys: {
-          p256dh: 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM',
-          auth: 'tBHItJI5svbpez7KI4CCXg',
+          p256dh:
+            '  BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM  ',
+          auth: '  tBHItJI5svbpez7KI4CCXg  ',
         },
       });
 
       expect(result.success).toBe(true);
+      if (result.success) {
+        expect(result.data).toEqual({
+          token: 'portal_token_abc123',
+          endpoint: 'https://fcm.googleapis.com/fcm/send/sample-endpoint-id',
+          keys: {
+            p256dh:
+              'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM',
+            auth: 'tBHItJI5svbpez7KI4CCXg',
+          },
+        });
+      }
     });
 
-    it('rejects an empty portal token', () => {
-      const result = pushSubscriptionSchema.safeParse({
-        token: '   ',
-        endpoint: 'https://fcm.googleapis.com/fcm/send/sample-endpoint-id',
-        keys: {
-          p256dh: 'valid-p256dh-key',
-          auth: 'valid-auth-key',
-        },
-      });
-      expect(result.success).toBe(false);
+    it('accepts http://localhost and http://127.0.0.1 endpoints for local development', () => {
+      expect(
+        pushSubscriptionSchema.safeParse({
+          token: 'portal_token_abc123',
+          endpoint: 'http://localhost:3000/push/sub',
+          keys: { p256dh: 'valid-p256dh-key', auth: 'valid-auth-key' },
+        }).success
+      ).toBe(true);
+
+      expect(
+        pushSubscriptionSchema.safeParse({
+          token: 'portal_token_abc123',
+          endpoint: 'http://127.0.0.1:8787/push/sub',
+          keys: { p256dh: 'valid-p256dh-key', auth: 'valid-auth-key' },
+        }).success
+      ).toBe(true);
     });
 
-    it('rejects invalid endpoint URLs', () => {
-      const notAUrl = pushSubscriptionSchema.safeParse({
-        token: 'portal_token_abc123',
-        endpoint: 'not-a-valid-url',
-        keys: {
-          p256dh: 'valid-p256dh-key',
-          auth: 'valid-auth-key',
-        },
-      });
-      expect(notAUrl.success).toBe(false);
+    it('rejects empty or oversized portal token', () => {
+      expect(
+        pushSubscriptionSchema.safeParse({
+          token: '   ',
+          endpoint: 'https://fcm.googleapis.com/fcm/send/sample-endpoint-id',
+          keys: {
+            p256dh: 'valid-p256dh-key',
+            auth: 'valid-auth-key',
+          },
+        }).success
+      ).toBe(false);
 
-      const nonHttpUrl = pushSubscriptionSchema.safeParse({
-        token: 'portal_token_abc123',
-        endpoint: 'ftp://push.example.com/sub/123',
-        keys: {
-          p256dh: 'valid-p256dh-key',
-          auth: 'valid-auth-key',
-        },
-      });
-      expect(nonHttpUrl.success).toBe(false);
+      expect(
+        pushSubscriptionSchema.safeParse({
+          token: 't'.repeat(257),
+          endpoint: 'https://fcm.googleapis.com/fcm/send/sample-endpoint-id',
+          keys: {
+            p256dh: 'valid-p256dh-key',
+            auth: 'valid-auth-key',
+          },
+        }).success
+      ).toBe(false);
     });
 
-    it('rejects missing or empty push keys', () => {
-      const missingP256dh = pushSubscriptionSchema.safeParse({
-        token: 'portal_token_abc123',
-        endpoint: 'https://web.push.apple.com/QBSomeEndpoint',
-        keys: {
-          p256dh: '',
-          auth: 'valid-auth-key',
-        },
-      });
-      expect(missingP256dh.success).toBe(false);
+    it('rejects invalid, non-https, or oversized endpoint URLs', () => {
+      for (const endpoint of [
+        'not-a-valid-url',
+        'ftp://push.example.com/sub/123',
+        'http://example.com/push/sub',
+        'http://localhost.evil.com/push/sub',
+        `https://fcm.googleapis.com/${'a'.repeat(2040)}`,
+      ]) {
+        const result = pushSubscriptionSchema.safeParse({
+          token: 'portal_token_abc123',
+          endpoint,
+          keys: {
+            p256dh: 'valid-p256dh-key',
+            auth: 'valid-auth-key',
+          },
+        });
+        expect(result.success).toBe(false);
+      }
+    });
 
-      const missingAuth = pushSubscriptionSchema.safeParse({
-        token: 'portal_token_abc123',
-        endpoint: 'https://web.push.apple.com/QBSomeEndpoint',
-        keys: {
-          p256dh: 'valid-p256dh-key',
-          auth: '',
-        },
-      });
-      expect(missingAuth.success).toBe(false);
+    it('rejects empty, whitespace-only, or oversized push keys', () => {
+      for (const keys of [
+        { p256dh: '', auth: 'valid-auth-key' },
+        { p256dh: '   ', auth: 'valid-auth-key' },
+        { p256dh: 'k'.repeat(513), auth: 'valid-auth-key' },
+        { p256dh: 'valid-p256dh-key', auth: '' },
+        { p256dh: 'valid-p256dh-key', auth: '   ' },
+        { p256dh: 'valid-p256dh-key', auth: 'a'.repeat(513) },
+      ]) {
+        const result = pushSubscriptionSchema.safeParse({
+          token: 'portal_token_abc123',
+          endpoint: 'https://web.push.apple.com/QBSomeEndpoint',
+          keys,
+        });
+        expect(result.success).toBe(false);
+      }
     });
   });
 });
