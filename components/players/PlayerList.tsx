@@ -6,7 +6,9 @@ import {
   ArrowUpIcon,
   ArrowDownWideNarrowIcon,
   CheckCircle2Icon,
+  CheckIcon,
   CircleIcon,
+  Link2Icon,
   Loader2Icon,
   MoreVerticalIcon,
   PencilIcon,
@@ -47,6 +49,7 @@ import {
   togglePlayerCheckInAction,
   checkInAllAction,
 } from '@/lib/actions/players';
+import { ensurePlayerPortalTokenAction } from '@/lib/actions/notifications';
 import { BulkImportModal } from './BulkImportModal';
 import { EditPlayerModal } from './EditPlayerModal';
 import { useRouter } from 'next/navigation';
@@ -59,6 +62,7 @@ export interface PlayerItem {
   seed: number | null;
   status: 'active' | 'withdrawn';
   checked_in?: boolean;
+  portal_token?: string | null;
 }
 
 interface PlayerListProps {
@@ -97,6 +101,39 @@ export function PlayerList({
   const [newClub, setNewClub] = useState('');
   const [loadingAdd, setLoadingAdd] = useState(false);
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
+  const [portalTokens, setPortalTokens] = useState<Record<string, string>>({});
+  const [copyingPlayerId, setCopyingPlayerId] = useState<string | null>(null);
+  const [copiedPlayerId, setCopiedPlayerId] = useState<string | null>(null);
+
+  const handleCopyPrivateLink = async (player: PlayerItem) => {
+    setCopyingPlayerId(player.id);
+    try {
+      let token = portalTokens[player.id] || player.portal_token || null;
+      if (!token) {
+        token = await ensurePlayerPortalTokenAction(tournamentId, player.id);
+        setPortalTokens((prev) => ({ ...prev, [player.id]: token! }));
+      }
+      const url = `${window.location.origin}/t/${tournamentSlug}/my/${token}`;
+      await navigator.clipboard.writeText(url);
+      setCopiedPlayerId(player.id);
+      setTimeout(() => {
+        setCopiedPlayerId((current) => (current === player.id ? null : current));
+      }, 2000);
+      notify({
+        title: 'Private link copied',
+        message: `Copied private portal link for ${player.name}.`,
+        color: 'green',
+      });
+    } catch (err: any) {
+      notify({
+        title: 'Could not copy private link',
+        message: err?.message || 'Failed to generate player portal link.',
+        color: 'red',
+      });
+    } finally {
+      setCopyingPlayerId((current) => (current === player.id ? null : current));
+    }
+  };
 
   const handleAddPlayer = async () => {
     if (!newName.trim()) return;
@@ -483,6 +520,22 @@ export function PlayerList({
                     <Button
                       variant="ghost"
                       size="icon-sm"
+                      aria-label="Copy private link"
+                      title="Copy private link"
+                      disabled={copyingPlayerId === p.id}
+                      onClick={() => handleCopyPrivateLink(p)}
+                    >
+                      {copyingPlayerId === p.id ? (
+                        <Loader2Icon className="size-3.5 animate-spin" />
+                      ) : copiedPlayerId === p.id ? (
+                        <CheckIcon className="size-3.5 text-emerald-600 dark:text-emerald-400" />
+                      ) : (
+                        <Link2Icon className="size-3.5" />
+                      )}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
                       aria-label="Edit player"
                       onClick={() => setEditPlayer(p)}
                     >
@@ -609,6 +662,22 @@ export function PlayerList({
                     <Button
                       variant="ghost"
                       size="icon-sm"
+                      aria-label="Copy private link"
+                      title="Copy private link"
+                      disabled={copyingPlayerId === p.id}
+                      onClick={() => handleCopyPrivateLink(p)}
+                    >
+                      {copyingPlayerId === p.id ? (
+                        <Loader2Icon className="size-3.5 animate-spin" />
+                      ) : copiedPlayerId === p.id ? (
+                        <CheckIcon className="size-3.5 text-emerald-600 dark:text-emerald-400" />
+                      ) : (
+                        <Link2Icon className="size-3.5" />
+                      )}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
                       aria-label="Edit player"
                       onClick={() => setEditPlayer(p)}
                       title="Edit player"
@@ -622,6 +691,10 @@ export function PlayerList({
                         <MoreVerticalIcon />
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end" className="w-48">
+                        <DropdownMenuItem onClick={() => handleCopyPrivateLink(p)}>
+                          <Link2Icon className="size-3.5 mr-2" />
+                          Copy private link
+                        </DropdownMenuItem>
                         <DropdownMenuItem onClick={() => setEditPlayer(p)}>
                           <PencilIcon className="size-3.5 mr-2" />
                           Edit name &amp; club
