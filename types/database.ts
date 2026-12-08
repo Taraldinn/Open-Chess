@@ -75,6 +75,15 @@ export interface PendingResultReport {
   reportedAt: string;
 }
 
+export interface PublicHomepageConfig {
+  enabled: boolean;
+  headline?: string;
+  announcement?: string;
+  schedule?: string;
+  prizes?: string;
+  contact?: string;
+}
+
 export interface TournamentSettings {
   winPoints: number;
   drawPoints: number;
@@ -93,6 +102,7 @@ export interface TournamentSettings {
   arbiterInviteToken?: string;
   coArbiters?: CoArbiterInfo[];
   pendingResultReports?: Record<string, PendingResultReport>;
+  publicHomepage?: PublicHomepageConfig;
 }
 
 
