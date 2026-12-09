@@ -109,3 +109,31 @@ export const pushSubscriptionSchema = z.object({
 
 export type SendNoticeInput = z.input<typeof sendNoticeSchema>;
 export type PushSubscriptionInput = z.infer<typeof pushSubscriptionSchema>;
+
+export const participantEmailSchema = z.object({
+  subject: z
+    .string()
+    .trim()
+    .min(2, 'Subject must be at least 2 characters')
+    .max(120, 'Subject must be at most 120 characters'),
+  body: z
+    .string()
+    .trim()
+    .min(2, 'Message must be at least 2 characters')
+    .max(10000, 'Message must be at most 10000 characters'),
+  playerIds: z.array(z.string().uuid('Invalid participant id')).max(1000).default([]),
+  extraEmails: z
+    .array(z.string().trim().email('Invalid email address'))
+    .max(50, 'At most 50 additional email addresses')
+    .default([]),
+  replyTo: z
+    .string()
+    .trim()
+    .email('Reply-to must be a valid email address')
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
+});
+
+export type ParticipantEmailInput = z.input<typeof participantEmailSchema>;
+
+export const testEmailSchema = z.string().trim().email('Enter a valid email address');
