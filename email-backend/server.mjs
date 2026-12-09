@@ -10,12 +10,25 @@ const transporter = nodemailer.createTransport({
   auth: config.smtp.user && config.smtp.pass ? { user: config.smtp.user, pass: config.smtp.pass } : undefined,
   pool: true,
   maxConnections: 3,
+  connectionTimeout: 8000,
+  greetingTimeout: 8000,
+  socketTimeout: 10000,
 });
+
+const SEND_TIMEOUT_MS = 12000;
+
+function sendWithTimeout(message) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error('SMTP server did not respond in time')), SEND_TIMEOUT_MS);
+  });
+  return Promise.race([transporter.sendMail(message), timeout]).finally(() => clearTimeout(timer));
+}
 
 const server = createApp({
   secret: config.secret,
   smtpFrom: config.smtpFrom,
-  sendMail: (message) => transporter.sendMail(message),
+  sendMail: sendWithTimeout,
   rateLimitPerMinute: config.rateLimitPerMinute,
   trustProxy: config.trustProxy,
 });
