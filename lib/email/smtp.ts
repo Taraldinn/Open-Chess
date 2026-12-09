@@ -43,6 +43,11 @@ function getTransporter(config: NonNullable<ReturnType<typeof getConfig>>): Tran
   return cached.transporter;
 }
 
+/** The From header that outgoing mail uses, or null when SMTP is not usable. */
+export function getSmtpFromAddress(): string | null {
+  return getConfig()?.from ?? null;
+}
+
 export function isSmtpConfigured(): boolean {
   return getConfig() !== null;
 }
@@ -52,6 +57,7 @@ export async function sendSmtpEmail(params: {
   subject: string;
   html: string;
   text?: string;
+  replyTo?: string;
 }): Promise<{ sent: boolean; provider?: string; error?: string }> {
   const config = getConfig();
   if (!config) return { sent: false, error: 'SMTP is not configured' };
@@ -64,6 +70,7 @@ export async function sendSmtpEmail(params: {
       subject: params.subject,
       html: params.html,
       text: params.text,
+      ...(params.replyTo ? { replyTo: params.replyTo } : {}),
     });
     return { sent: true, provider: 'smtp' };
   } catch (err: any) {

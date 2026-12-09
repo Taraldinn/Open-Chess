@@ -32,6 +32,7 @@ export function TournamentManageHeader({
     if (pathname.includes('/manage/rounds')) return 'rounds';
     if (pathname.includes('/manage/arbiters')) return 'arbiters';
     if (pathname.includes('/manage/notices')) return 'notices';
+    if (pathname.includes('/manage/email')) return 'email';
     if (pathname.includes('/manage/settings')) return 'settings';
     return 'players';
   };
@@ -103,6 +104,9 @@ export function TournamentManageHeader({
             </TabsTrigger>
             <TabsTrigger value="notices" className="px-3 pb-2">
               Notices
+            </TabsTrigger>
+            <TabsTrigger value="email" className="px-3 pb-2">
+              Email
             </TabsTrigger>
             <TabsTrigger value="settings" className="px-3 pb-2">
               Settings
