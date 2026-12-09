@@ -66,20 +66,20 @@ describe('Draw Redo and Undo Logic', () => {
 
     let result: GameResult | null = null;
 
-    // Arbiter sets 1-0
-    result = handleResultClick(result, '1-0');
-    expect(result).toBe('1-0');
+    // Arbiter sets white win
+    result = handleResultClick(result, 'white_win');
+    expect(result).toBe('white_win');
 
-    // Arbiter clicks 1-0 again -> should toggle back to null (unplayed)
-    result = handleResultClick(result, '1-0');
+    // Arbiter clicks white win again -> should toggle back to null (unplayed)
+    result = handleResultClick(result, 'white_win');
     expect(result).toBeNull();
 
-    // Arbiter sets 1/2-1/2
-    result = handleResultClick(result, '1/2-1/2');
-    expect(result).toBe('1/2-1/2');
+    // Arbiter sets draw
+    result = handleResultClick(result, 'draw');
+    expect(result).toBe('draw');
 
-    // Arbiter clicks 0-1
-    result = handleResultClick(result, '0-1');
-    expect(result).toBe('0-1');
+    // Arbiter clicks black win
+    result = handleResultClick(result, 'black_win');
+    expect(result).toBe('black_win');
   });
 });
