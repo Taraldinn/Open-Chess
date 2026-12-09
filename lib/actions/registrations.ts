@@ -17,6 +17,36 @@ const submitRegistrationSchema = z.object({
   checkInNow: z.boolean().optional(),
 });
 
+/** Merge admin-only contact emails into registration rows. */
+async function attachContactEmails(supabase: any, tournamentId: string, regs: any[]) {
+  const { data: contacts } = await supabase
+    .from('participant_contacts')
+    .select('registration_id, email')
+    .eq('tournament_id', tournamentId);
+  const byReg = new Map<string, string>();
+  for (const c of contacts || []) {
+    if (c.registration_id && c.email) byReg.set(c.registration_id, c.email);
+  }
+  return regs.map((r) => ({ ...r, email: byReg.get(r.id) ?? r.email ?? null }));
+}
+
+/** Point each registration's contact row at the player created from it. */
+async function linkContactsToPlayers(
+  supabase: any,
+  pairs: { registrationId: string; playerId: string }[]
+) {
+  for (const { registrationId, playerId } of pairs) {
+    try {
+      await supabase
+        .from('participant_contacts')
+        .update({ player_id: playerId })
+        .eq('registration_id', registrationId);
+    } catch (err) {
+      console.warn('Could not link participant contact to player:', err);
+    }
+  }
+}
+
 export async function submitRegistrationAction(input: z.infer<typeof submitRegistrationSchema>) {
   try {
     const validated = submitRegistrationSchema.parse(input);
@@ -58,11 +88,13 @@ export async function submitRegistrationAction(input: z.infer<typeof submitRegis
       name: validated.name.trim(),
       rating: validated.rating ?? null,
       club: validated.club?.trim() ?? null,
-      email: validated.email?.trim() || null,
+      // Email is kept in the admin-only participant_contacts table, never here.
+      email: null,
       phone: validated.phone?.trim() || null,
       notes: validated.notes?.trim() || null,
       status: 'pending' as const,
     };
+    const contactEmail = validated.email?.trim() || null;
 
     let createdId = '';
     let persisted = false;
@@ -77,6 +109,16 @@ export async function submitRegistrationAction(input: z.infer<typeof submitRegis
     if (!insErr && inserted) {
       createdId = inserted.id;
       persisted = true;
+      if (contactEmail) {
+        const { error: contactErr } = await supabase.from('participant_contacts').insert({
+          tournament_id: tournament.id,
+          registration_id: inserted.id,
+          email: contactEmail,
+        });
+        if (contactErr) {
+          console.warn('Could not save participant contact email:', contactErr.message);
+        }
+      }
     } else if (insErr) {
       console.warn('tournament_registrations table insert notice:', insErr.message);
     }
@@ -146,7 +188,7 @@ export async function getTournamentRegistrationsAction(tournamentId: string) {
       .order('created_at', { ascending: false });
 
     if (!error && data && data.length > 0) {
-      return data;
+      return attachContactEmails(supabase, tournamentId, data);
     }
   } catch (err: any) {
     console.warn('tournament_registrations fetch notice:', err.message);
@@ -240,6 +282,10 @@ export async function acceptRegistrationAction(tournamentId: string, registratio
     }
   }
 
+  if (newPlayer?.id) {
+    await linkContactsToPlayers(supabase, [{ registrationId, playerId: newPlayer.id }]);
+  }
+
   // 4. Mark registration approved in table
   try {
     await supabase
@@ -327,25 +373,39 @@ export async function acceptAllRegistrationsAction(tournamentId: string) {
     .eq('tournament_id', tournamentId);
 
   let currentSeed = (count ?? 0) + 1;
-  const newPlayerRows = pending.map((r: any) => ({
-    tournament_id: tournamentId,
-    name: r.name,
-    rating: r.rating,
-    club: r.club,
-    seed: currentSeed++,
-    status: 'active' as const,
-    checked_in: false,
-  }));
+  // Seeds are unique per new player, so they pair inserted rows back to their registration
+  // even if the database returns the rows in a different order.
+  const registrationIdBySeed = new Map<number, string>();
+  const newPlayerRows = pending.map((r: any) => {
+    const seed = currentSeed++;
+    registrationIdBySeed.set(seed, r.id);
+    return {
+      tournament_id: tournamentId,
+      name: r.name,
+      rating: r.rating,
+      club: r.club,
+      seed,
+      status: 'active' as const,
+      checked_in: false,
+    };
+  });
 
   const { data: insertedPlayers, error: insErr } = await supabase
     .from('players')
     .insert(newPlayerRows)
-    .select('id');
+    .select('id, seed');
   if (insErr) {
     throw new Error(insErr.message);
   }
 
   if (insertedPlayers && insertedPlayers.length > 0) {
+    await linkContactsToPlayers(
+      supabase,
+      insertedPlayers.flatMap((p: { id: string; seed: number }) => {
+        const registrationId = registrationIdBySeed.get(p.seed);
+        return registrationId ? [{ registrationId, playerId: p.id }] : [];
+      })
+    );
     try {
       const tokenRows = insertedPlayers.map((p: { id: string }) => ({
         player_id: p.id,

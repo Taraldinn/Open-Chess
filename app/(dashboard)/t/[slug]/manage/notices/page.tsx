@@ -2,6 +2,7 @@ import { notFound, redirect } from 'next/navigation';
 import { getTournamentBySlugAction } from '@/lib/actions/tournaments';
 import { verifyUserIsTournamentAdmin } from '@/lib/actions/authGuards';
 import {
+  getNoticeAudienceInfoAction,
   getTournamentNoticesAction,
   getTournamentSubscriberCountAction,
 } from '@/lib/actions/notifications';
@@ -24,9 +25,10 @@ export default async function ManageNoticesPage({ params }: Props) {
     notFound();
   }
 
-  const [notices, subscriberCount] = await Promise.all([
+  const [notices, subscriberCount, audience] = await Promise.all([
     getTournamentNoticesAction(tournament.id),
     getTournamentSubscriberCountAction(tournament.id),
+    getNoticeAudienceInfoAction(tournament.id),
   ]);
 
   return (
@@ -48,6 +50,7 @@ export default async function ManageNoticesPage({ params }: Props) {
         }}
         initialNotices={notices}
         initialSubscriberCount={subscriberCount}
+        audience={audience}
         players={(tournament.players ?? []).map((p: { id: string; name: string }) => ({
           id: p.id,
           name: p.name,

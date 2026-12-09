@@ -17,6 +17,7 @@ import { PushNotificationCard } from '@/components/notifications/PushNotificatio
 import { Badge } from '@/components/ui/badge';
 import { buttonVariants } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { MarkdownContent } from '@/components/notices/MarkdownContent';
 import {
   Table,
   TableBody,
@@ -306,9 +307,10 @@ export function PlayerPortalClient({
                     {formatNoticeTimestamp(notice.created_at)}
                   </time>
                 </div>
-                <p className="mt-1.5 whitespace-pre-line text-sm text-muted-foreground">
-                  {notice.body}
-                </p>
+                <MarkdownContent
+                  markdown={notice.body}
+                  className="mt-1.5 text-muted-foreground"
+                />
               </Card>
             ))}
           </div>

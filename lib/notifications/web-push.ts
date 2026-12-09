@@ -1,3 +1,5 @@
+import { markdownToPlainText } from '@/lib/markdown/render';
+
 export interface VapidConfig {
   publicKey: string;
   privateKey: string;
@@ -106,9 +108,11 @@ export function formatMatchupNotification(
 export function formatCustomNoticeNotification(
   params: CustomNoticeParams
 ): PushPayload {
+  // Push payloads are small (about 4 KB) and show plain text: flatten markdown and cap it.
+  const plain = markdownToPlainText(params.body).replace(/\s+/g, ' ').trim();
   const payload: PushPayload = {
     title: params.title,
-    body: params.body,
+    body: plain.length > 300 ? `${plain.slice(0, 299).trimEnd()}…` : plain,
     url: params.portalToken
       ? `/t/${params.slug}/my/${params.portalToken}`
       : `/t/${params.slug}`,

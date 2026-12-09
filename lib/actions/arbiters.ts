@@ -2,9 +2,8 @@
 
 import { z } from 'zod';
 import { createClient as createSupabaseJsClient } from '@supabase/supabase-js';
-import { headers } from 'next/headers';
 import { createClient } from '@/lib/supabase/server';
-import { getCanonicalSiteUrl } from '@/lib/utils/url';
+import { getRequestOrigin } from '@/lib/utils/origin';
 import { isSmtpConfigured, sendSmtpEmail } from '@/lib/email/smtp';
 import { assertTournamentAdmin } from './authGuards';
 import type { CoArbiterInfo } from '@/types/database';
@@ -145,20 +144,6 @@ export async function getTournamentArbitersAction(slug: string) {
     isOwner,
     currentUserId: user?.id,
   };
-}
-
-async function resolveOriginFromRequest(): Promise<string> {
-  try {
-    const h = await headers();
-    const host = h.get('x-forwarded-host') || h.get('host');
-    if (host) {
-      const proto = h.get('x-forwarded-proto') || (host.includes('localhost') ? 'http' : 'https');
-      return `${proto}://${host}`;
-    }
-  } catch {
-    // Fallback outside request context
-  }
-  return getCanonicalSiteUrl();
 }
 
 async function sendArbiterInvitationEmail(params: {
@@ -353,7 +338,7 @@ export async function addCoArbiterByEmailAction(input: z.infer<typeof addByEmail
     .update({ settings: updatedSettings })
     .eq('id', tournament.id);
 
-  const origin = await resolveOriginFromRequest();
+  const origin = await getRequestOrigin();
   const inviteUrl = `${origin}/t/${tournament.slug}/arbiter-invite?token=${inviteToken}`;
   const emailResult = await sendArbiterInvitationEmail({
     toEmail: normalizedEmail,
