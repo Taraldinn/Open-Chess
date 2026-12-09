@@ -49,7 +49,7 @@ export interface CoArbiterInfo {
   email: string;
   name?: string;
   role: 'chief_arbiter' | 'arbiter' | 'deputy_arbiter';
-  status: 'active' | 'invited';
+  status: 'active' | 'invited' | 'revoked';
   inviteToken?: string;
   createdAt: string;
 }

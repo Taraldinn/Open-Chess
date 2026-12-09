@@ -1,0 +1,13 @@
+{
+  "name": "email-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "HTTP to SMTP relay for Bengal Swiss. Accepts signed requests from the app and delivers mail over SMTP.",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test"
+  },
+  "engines": { "node": ">=22" },
+  "dependencies": { "nodemailer": "^6.10.1" }
+}

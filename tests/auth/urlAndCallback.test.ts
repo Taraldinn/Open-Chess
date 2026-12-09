@@ -114,7 +114,7 @@ describe('GET /auth/callback', () => {
       );
     } finally {
       vi.unstubAllEnvs();
-      if (originalEnv !== undefined) process.env.NODE_ENV = originalEnv;
+      if (originalEnv !== undefined) (process.env as Record<string, string | undefined>).NODE_ENV = originalEnv;
       if (originalSiteUrl === undefined) {
         delete process.env.NEXT_PUBLIC_SITE_URL;
       } else {
