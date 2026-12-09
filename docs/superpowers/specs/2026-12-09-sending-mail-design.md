@@ -68,3 +68,11 @@ Exact toolbar buttons and styling; email template layout; batching/concurrency f
 ## Deployment note
 Apply `supabase/migrations/20261210000000_notice_email.sql` and deploy the matching app code together. New code without the migration breaks notice sending (unknown `email_rule` column), drops registration emails, and fails image uploads. Old code with the migration writes emails back to the public registrations table. The migration also strips emails already sitting in `tournaments.settings.pendingRegistrations`.
 
+
+## Mail relay (added later)
+
+Cloudflare Workers cannot open outbound SMTP ports, so `lib/email/smtp.ts` can instead post each
+email to the `email-backend/` service (Node, deployed on Dokploy), which performs the SMTP
+delivery. Requests are authenticated with a shared secret plus an HMAC signature and a replay
+window; see `email-backend/README.md`. Direct SMTP remains as the fallback when `EMAIL_API_URL`
+and `EMAIL_API_SECRET` are not set.

@@ -1,4 +1,4 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 import path from 'path';
 
 export default defineConfig({
@@ -9,5 +9,7 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
+    // email-backend has its own node:test suite (run with `npm test` inside it).
+    exclude: [...configDefaults.exclude, 'email-backend/**'],
   },
 });
