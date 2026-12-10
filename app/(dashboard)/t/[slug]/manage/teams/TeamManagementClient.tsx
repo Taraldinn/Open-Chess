@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useTransition } from 'react';
+import { useEffect, useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   CheckIcon,
@@ -11,6 +11,7 @@ import {
   MoreVerticalIcon,
   PlusIcon,
   Trash2Icon,
+  UploadIcon,
   UsersIcon,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -36,6 +37,7 @@ import {
   setTeamPlayerRoleAction,
 } from '@/lib/actions/teams';
 import { TeamFlagPicker } from '@/components/teams/TeamFlagPicker';
+import { BulkTeamImportDialog } from '@/components/teams/BulkTeamImportDialog';
 import { ROSTER_LIMITS, summarizeRoster, validateRosterForPlay } from '@/lib/teams/roster';
 import { notify } from '@/lib/notify';
 import { getCanonicalSiteUrl } from '@/lib/utils/url';
@@ -282,6 +284,7 @@ export function TeamManagementClient({ tournamentId, tournamentSlug, initialTeam
   const [newName, setNewName] = useState('');
   const [newFlag, setNewFlag] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [, startTransition] = useTransition();
 
   useEffect(() => {
@@ -307,6 +310,16 @@ export function TeamManagementClient({ tournamentId, tournamentSlug, initialTeam
     }
   };
 
+  const importTargets = useMemo(
+    () =>
+      teams.map((t) => ({
+        id: t.id,
+        name: t.name,
+        players: t.players.map((p) => ({ name: p.name, team_role: p.role })),
+      })),
+    [teams]
+  );
+
   const completeTeams = teams.filter((t) => summarizeRoster(t.players.map((p) => ({ team_role: p.role }))).isComplete);
 
   return (
@@ -324,6 +337,10 @@ export function TeamManagementClient({ tournamentId, tournamentSlug, initialTeam
               Each team fields 4 regular players and may register up to 2 substitutes.
             </p>
           </div>
+          <Button variant="outline" onClick={() => setImportOpen(true)}>
+            <UploadIcon />
+            Import teams
+          </Button>
         </div>
         <div className="flex gap-2">
           <TeamFlagPicker value={newFlag} onChange={setNewFlag} label={newFlag ? undefined : 'Flag'} />
@@ -345,7 +362,13 @@ export function TeamManagementClient({ tournamentId, tournamentSlug, initialTeam
         <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed px-6 py-10 text-center">
           <UsersIcon className="size-10 text-muted-foreground" />
           <p className="font-semibold">No teams yet</p>
-          <p className="max-w-md text-sm text-muted-foreground">Add your first team above, then fill its roster.</p>
+          <p className="max-w-md text-sm text-muted-foreground">
+            Add your first team above, or import all teams and players at once.
+          </p>
+          <Button variant="outline" onClick={() => setImportOpen(true)}>
+            <UploadIcon />
+            Import teams
+          </Button>
         </div>
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
@@ -354,6 +377,14 @@ export function TeamManagementClient({ tournamentId, tournamentSlug, initialTeam
           ))}
         </div>
       )}
+
+      <BulkTeamImportDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        tournamentId={tournamentId}
+        existingTeams={importTargets}
+        onImported={refresh}
+      />
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import { addTeamPlayerSchema, createTeamSchema, teamFlagSchema, teamNameSchema } from '@/lib/validations/team';
 import { canAddToRoster, nextAvailableRole } from '@/lib/teams/roster';
+import { parseTeamImport, planTeamImport } from '@/lib/teams/import';
 import type { TeamRole } from '@/types/database';
 import { assertTournamentAdmin } from './authGuards';
 import { generatePortalToken } from '@/lib/notifications/dispatch';
@@ -315,6 +316,104 @@ export async function createCaptainInviteAction(teamId: string) {
 
   if (error || !data) throw new Error(error?.message ?? 'Could not create invite');
   return { success: true, token: data.token as string };
+}
+
+/**
+ * Creates teams and their players from pasted text or CSV. Everything is validated against
+ * the current rosters before anything is written; new teams are removed again if adding
+ * players fails.
+ */
+export async function bulkImportTeamsAction(tournamentId: string, text: string) {
+  const validatedId = z.string().uuid().parse(tournamentId);
+  if (typeof text !== 'string' || text.length > 200_000) {
+    throw new Error('Import text is missing or too long.');
+  }
+
+  const supabase = (await createClient()) as Supabase;
+  await assertTeamTournament(supabase, validatedId);
+
+  const [{ data: existingTeams, error: teamsErr }, { data: existingPlayers, error: playersErr }] = await Promise.all([
+    supabase.from('teams').select('id, name, seed').eq('tournament_id', validatedId),
+    supabase.from('players').select('id, name, team_id, team_role').eq('tournament_id', validatedId),
+  ]);
+  if (teamsErr) throw new Error(teamsErr.message);
+  if (playersErr) throw new Error(playersErr.message);
+
+  const plan = planTeamImport(
+    parseTeamImport(text),
+    (existingTeams ?? []).map((t: any) => ({
+      id: t.id,
+      name: t.name,
+      players: (existingPlayers ?? []).filter((p: any) => p.team_id === t.id),
+    }))
+  );
+
+  if (!plan.canImport) {
+    const problems = [...plan.errors, ...plan.teams.flatMap((t) => t.errors)];
+    throw new Error(problems.slice(0, 5).join(' ') || 'Nothing to import.');
+  }
+
+  const maxSeed = Math.max(0, ...(existingTeams ?? []).map((t: any) => t.seed ?? 0), (existingTeams ?? []).length);
+  const newTeams = plan.teams.filter((t) => !t.existingTeamId);
+  const createdIds: string[] = [];
+  const teamIdByName = new Map<string, string>(
+    plan.teams.filter((t) => t.existingTeamId).map((t) => [t.name, t.existingTeamId as string])
+  );
+
+  if (newTeams.length > 0) {
+    const { data: inserted, error } = await supabase
+      .from('teams')
+      .insert(newTeams.map((t, i) => ({ tournament_id: validatedId, name: t.name, seed: maxSeed + i + 1 })))
+      .select('id, name');
+    if (error) {
+      if (error.code === '23505') throw new Error('A team in the import has the same name as an existing team.');
+      throw new Error(error.message);
+    }
+    for (const row of inserted ?? []) {
+      createdIds.push(row.id);
+      teamIdByName.set(row.name, row.id);
+    }
+  }
+
+  let nextSeed = (existingPlayers ?? []).length + 1;
+  const playerRows = plan.teams.flatMap((t) =>
+    t.players.map((p) => ({
+      tournament_id: validatedId,
+      team_id: teamIdByName.get(t.name),
+      team_role: p.role,
+      name: p.name,
+      rating: p.rating,
+      seed: nextSeed++,
+      status: 'active',
+    }))
+  );
+
+  if (playerRows.length > 0) {
+    const { data: insertedPlayers, error } = await supabase.from('players').insert(playerRows).select('id');
+    if (error) {
+      if (createdIds.length > 0) {
+        await supabase.from('teams').delete().in('id', createdIds);
+      }
+      throw new Error(error.message);
+    }
+
+    const tokenRows = (insertedPlayers ?? []).map((p: any) => ({
+      player_id: p.id,
+      tournament_id: validatedId,
+      token: generatePortalToken(),
+    }));
+    if (tokenRows.length > 0) {
+      const { error: tokenErr } = await supabase.from('player_portal_tokens').insert(tokenRows);
+      if (tokenErr) console.warn('Could not create team player portal tokens:', tokenErr.message);
+    }
+  }
+
+  return {
+    success: true,
+    teamsCreated: newTeams.length,
+    teamsUpdated: plan.teams.length - newTeams.length,
+    playersAdded: playerRows.length,
+  };
 }
 
 export async function revokeCaptainInviteAction(teamId: string) {
