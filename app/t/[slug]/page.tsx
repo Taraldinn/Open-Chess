@@ -23,7 +23,7 @@ export default async function PublicTournamentPage({ params, searchParams }: Pro
   }
 
   const homepageEnabled = isPublicHomepageEnabled(tournament);
-  const isAdmin = homepageEnabled ? false : await verifyUserIsTournamentAdmin(slug);
+  const isAdmin = await verifyUserIsTournamentAdmin(slug);
 
   if (!homepageEnabled && !isAdmin) {
     return <PublicHomepageUnavailable />;

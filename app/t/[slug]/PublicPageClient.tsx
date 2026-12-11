@@ -178,9 +178,11 @@ export function PublicPageClient({
               <Share2Icon className="size-4" />
               Share
             </ShinyButton>
-            <MagicHoverLink href={`/t/${tournament.slug}/manage/rounds`} className="flex-1 sm:flex-none">
-              Arbiter desk
-            </MagicHoverLink>
+            {isAdmin && (
+              <MagicHoverLink href={`/t/${tournament.slug}/manage/rounds`} className="flex-1 sm:flex-none">
+                Arbiter desk
+              </MagicHoverLink>
+            )}
           </div>
         </div>
 
