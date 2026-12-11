@@ -1,9 +1,15 @@
 import nodemailer, { type Transporter } from 'nodemailer';
 
 /**
- * Email sender with two transports (the sendSmtpEmail and isSmtpConfigured names cover both):
+ * Email sender with three transports, tried in this order (the sendSmtpEmail and
+ * isSmtpConfigured names cover all of them):
  *
- * 1. HTTP relay (preferred; required on Cloudflare Workers, which cannot open SMTP ports).
+ * 1. Postal HTTP API (preferred when configured; works from Cloudflare Workers over HTTPS).
+ *    POSTAL_API_URL  full send endpoint, e.g. https://postal.example.com/api/v1/send/message
+ *    POSTAL_API_KEY  server API credential (X-Server-API-Key). An SMTP credential will not work.
+ *    The sender is SMTP_FROM (or EMAIL_FROM if SMTP_FROM is unset).
+ *
+ * 2. HTTP relay (required on Cloudflare Workers, which cannot open SMTP ports).
  *    EMAIL_API_URL     https endpoint of the email-backend service (POST /send)
  *    EMAIL_API_SECRET  shared secret, server-only. Requests carry it as a bearer token plus an
  *                      HMAC-SHA256 signature over "<timestamp>.<body>" (see email-backend/).
@@ -49,6 +55,61 @@ function getTransporter(config: NonNullable<ReturnType<typeof getConfig>>): Tran
     };
   }
   return cached.transporter;
+}
+
+function getPostalConfig() {
+  const url = process.env.POSTAL_API_URL?.trim();
+  const key = process.env.POSTAL_API_KEY?.trim();
+  if (!url || !key) return null;
+  return {
+    url,
+    key,
+    from: process.env.SMTP_FROM?.trim() || process.env.EMAIL_FROM?.trim() || undefined,
+  };
+}
+
+async function sendViaPostal(
+  postal: NonNullable<ReturnType<typeof getPostalConfig>>,
+  params: { to: string; subject: string; html: string; text?: string; replyTo?: string }
+): Promise<{ sent: boolean; provider?: string; error?: string }> {
+  if (!isSecureRelayUrl(postal.url)) {
+    return { sent: false, error: 'POSTAL_API_URL must use https (http is allowed only for localhost)' };
+  }
+  if (!postal.from) return { sent: false, error: 'SMTP_FROM is not set' };
+  const body = JSON.stringify({
+    to: [params.to],
+    from: postal.from,
+    subject: params.subject,
+    html_body: params.html,
+    ...(params.text ? { plain_body: params.text } : {}),
+    ...(params.replyTo ? { reply_to: params.replyTo } : {}),
+  });
+  try {
+    const res = await fetch(postal.url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Server-API-Key': postal.key,
+      },
+      body,
+      signal: AbortSignal.timeout(15000),
+    });
+    const raw = (await res.text().catch(() => '')).trim();
+    let parsed: any = null;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      // not JSON
+    }
+    if (res.ok && parsed?.status === 'success') return { sent: true, provider: 'postal' };
+    const message =
+      (typeof parsed?.data?.message === 'string' && parsed.data.message) ||
+      raw ||
+      `Postal error (${res.status})`;
+    return { sent: false, error: message.slice(0, 200) };
+  } catch (err: any) {
+    return { sent: false, error: err?.message || 'Postal request failed' };
+  }
 }
 
 function getRelayConfig() {
@@ -127,11 +188,13 @@ async function sendViaRelay(
 }
 
 export function isSmtpConfigured(): boolean {
-  return getRelayConfig() !== null || getConfig() !== null;
+  return getPostalConfig() !== null || getRelayConfig() !== null || getConfig() !== null;
 }
 
 /** The From address mail goes out with, or null when no transport is configured. */
 export function getSmtpFromAddress(): string | null {
+  const postal = getPostalConfig();
+  if (postal) return postal.from ?? null;
   const relay = getRelayConfig();
   if (relay) return relay.from ?? 'set by the mail service';
   return getConfig()?.from ?? null;
@@ -144,6 +207,9 @@ export async function sendSmtpEmail(params: {
   text?: string;
   replyTo?: string;
 }): Promise<{ sent: boolean; provider?: string; error?: string }> {
+  const postal = getPostalConfig();
+  if (postal) return sendViaPostal(postal, params);
+
   const relay = getRelayConfig();
   if (relay) return sendViaRelay(relay, params);
 
