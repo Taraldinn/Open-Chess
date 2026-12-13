@@ -1,7 +1,7 @@
 'use server';
 
 import { createClient } from '@/lib/supabase/server';
-import { getSmtpFromAddress, isSmtpConfigured, sendSmtpEmail } from '@/lib/email/smtp';
+import { checkEmailConnection, getSmtpFromAddress, isSmtpConfigured, sendSmtpEmail } from '@/lib/email/smtp';
 import { buildNoticeEmail, sendEmailBatch } from '@/lib/email/notice';
 import { isDeliverableEmail } from '@/lib/email/recipients';
 import {
@@ -150,4 +150,9 @@ export async function sendTestEmailAction(
   });
   const res = await sendSmtpEmail({ to: address, ...built });
   return { sent: res.sent, smtpConfigured: true, from, error: res.error };
+}
+
+export async function checkEmailConnectionAction(tournamentId: string) {
+  await assertTournamentAdmin(tournamentId);
+  return checkEmailConnection();
 }

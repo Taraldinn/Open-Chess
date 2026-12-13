@@ -191,3 +191,62 @@ test('loadConfig fails closed without a strong secret', () => {
   assert.equal(ok.secret, SECRET);
   assert.equal(ok.port, 8787);
 });
+
+test('/verify returns ok when the SMTP login works, without sending mail', async () => {
+  const server = createApp({
+    secret: SECRET,
+    smtpFrom: 'Bengal <noreply@bengal.test>',
+    sendMail: async () => {
+      throw new Error('must not send');
+    },
+    verify: async () => {},
+    now: () => 1_700_000_000_000,
+    rateLimitPerMinute: 1000,
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const t = String(1_700_000_000);
+  const text = '{}';
+  const res = await fetch(`http://127.0.0.1:${server.address().port}/verify`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${SECRET}`,
+      'X-Timestamp': t,
+      'X-Signature': createHmac('sha256', SECRET).update(`${t}.${text}`).digest('hex'),
+    },
+    body: text,
+  });
+  assert.equal(res.status, 200);
+  server.close();
+});
+
+test('/verify returns 502 with a short message when SMTP login fails', async () => {
+  const server = createApp({
+    secret: SECRET,
+    smtpFrom: 'Bengal <noreply@bengal.test>',
+    sendMail: async () => {},
+    verify: async () => {
+      throw new Error('Invalid login: 535 auth failed\nstack');
+    },
+    now: () => 1_700_000_000_000,
+    rateLimitPerMinute: 1000,
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const t = String(1_700_000_000);
+  const text = '{}';
+  const res = await fetch(`http://127.0.0.1:${server.address().port}/verify`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${SECRET}`,
+      'X-Timestamp': t,
+      'X-Signature': createHmac('sha256', SECRET).update(`${t}.${text}`).digest('hex'),
+    },
+    body: text,
+  });
+  const json = await res.json();
+  assert.equal(res.status, 502);
+  assert.match(json.error, /535 auth failed/);
+  assert.doesNotMatch(json.error, /stack/);
+  server.close();
+});

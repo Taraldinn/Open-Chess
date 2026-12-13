@@ -17,18 +17,23 @@ const transporter = nodemailer.createTransport({
 
 const SEND_TIMEOUT_MS = 12000;
 
-function sendWithTimeout(message) {
+function withTimeout(promise) {
   let timer;
   const timeout = new Promise((_, reject) => {
     timer = setTimeout(() => reject(new Error('SMTP server did not respond in time')), SEND_TIMEOUT_MS);
   });
-  return Promise.race([transporter.sendMail(message), timeout]).finally(() => clearTimeout(timer));
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+function sendWithTimeout(message) {
+  return withTimeout(transporter.sendMail(message));
 }
 
 const server = createApp({
   secret: config.secret,
   smtpFrom: config.smtpFrom,
   sendMail: sendWithTimeout,
+  verify: () => withTimeout(transporter.verify()),
   rateLimitPerMinute: config.rateLimitPerMinute,
   trustProxy: config.trustProxy,
 });

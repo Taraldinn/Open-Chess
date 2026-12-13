@@ -232,3 +232,85 @@ export async function sendSmtpEmail(params: {
     return { sent: false, error: err?.message || 'SMTP delivery failed' };
   }
 }
+
+export type EmailTransportName = 'postal' | 'relay' | 'smtp' | 'none';
+
+export function getActiveEmailTransport(): EmailTransportName {
+  if (getPostalConfig()) return 'postal';
+  if (getRelayConfig()) return 'relay';
+  if (getConfig()) return 'smtp';
+  return 'none';
+}
+
+/**
+ * Checks the active transport without sending mail.
+ * - relay: signed POST to the service's /verify route (confirms secret and SMTP login)
+ * - smtp: nodemailer verify() (confirms the SMTP login)
+ * - postal: no verify endpoint, so only the configuration is reported
+ */
+export async function checkEmailConnection(): Promise<{
+  transport: EmailTransportName;
+  ok: boolean;
+  from: string | null;
+  error?: string;
+}> {
+  const transport = getActiveEmailTransport();
+  const from = getSmtpFromAddress();
+  if (transport === 'none') return { transport, ok: false, from, error: 'No email transport is configured.' };
+
+  if (transport === 'postal') {
+    return { transport, ok: true, from, error: 'Postal has no connection test; configuration present.' };
+  }
+
+  if (transport === 'relay') {
+    const relay = getRelayConfig()!;
+    if (!isSecureRelayUrl(relay.url)) {
+      return { transport, ok: false, from, error: 'EMAIL_API_URL must use https.' };
+    }
+    const verifyUrl = relay.url.replace(/\/send\/?$/, '/verify');
+    if (verifyUrl === relay.url) {
+      return { transport, ok: false, from, error: 'EMAIL_API_URL must end with /send.' };
+    }
+    const body = '{}';
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    try {
+      const res = await fetch(verifyUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${relay.secret}`,
+          'X-Timestamp': timestamp,
+          'X-Signature': await hmacHex(relay.secret, `${timestamp}.${body}`),
+        },
+        body,
+        signal: AbortSignal.timeout(15000),
+      });
+      if (res.ok) return { transport, ok: true, from };
+      if (res.status === 401 || res.status === 403) {
+        return { transport, ok: false, from, error: 'Email service rejected the secret (EMAIL_API_SECRET mismatch).' };
+      }
+      if (res.status === 404) {
+        return { transport, ok: false, from, error: 'Email service has no /verify route; redeploy the email service.' };
+      }
+      const raw = (await res.text().catch(() => '')).trim();
+      let message = raw;
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed.error === 'string') message = parsed.error;
+      } catch {
+        // not JSON
+      }
+      return { transport, ok: false, from, error: (message || `Email service error (${res.status})`).slice(0, 200) };
+    } catch (err: any) {
+      return { transport, ok: false, from, error: err?.message || 'Email service request failed' };
+    }
+  }
+
+  const config = getConfig()!;
+  try {
+    await getTransporter(config).verify();
+    return { transport, ok: true, from };
+  } catch (err: any) {
+    return { transport, ok: false, from, error: err?.message?.split('\n')[0]?.slice(0, 200) || 'SMTP connection failed' };
+  }
+}

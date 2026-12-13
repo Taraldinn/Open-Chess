@@ -12,6 +12,7 @@ import { MarkdownEditor } from '@/components/notices/MarkdownEditor';
 import { notify } from '@/lib/notify';
 import { uploadNoticeImageAction } from '@/lib/actions/noticeImages';
 import {
+  checkEmailConnectionAction,
   sendParticipantEmailAction,
   sendTestEmailAction,
   type EmailParticipant,
@@ -41,6 +42,13 @@ export function EmailParticipantsClient({ tournament, initial }: Props) {
   const [testTo, setTestTo] = useState('');
   const [sending, setSending] = useState(false);
   const [testing, setTesting] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [connection, setConnection] = useState<null | {
+    transport: string;
+    ok: boolean;
+    from: string | null;
+    error?: string;
+  }>(null);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -129,6 +137,17 @@ export function EmailParticipantsClient({ tournament, initial }: Props) {
       notify({ color: 'red', title: 'Could not send', message: err?.message || 'Please try again.' });
     } finally {
       setSending(false);
+    }
+  };
+
+  const handleCheckConnection = async () => {
+    setChecking(true);
+    try {
+      setConnection(await checkEmailConnectionAction(tournament.id));
+    } catch (err: any) {
+      setConnection({ transport: 'none', ok: false, from: null, error: err?.message || 'Check failed' });
+    } finally {
+      setChecking(false);
     }
   };
 
@@ -312,6 +331,30 @@ export function EmailParticipantsClient({ tournament, initial }: Props) {
                     : `Send to ${recipientCount} ${recipientCount === 1 ? 'recipient' : 'recipients'}`}
                 </Button>
               </form>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg">Connection check</CardTitle>
+              <CardDescription>
+                Confirms the email service is reachable and its SMTP login works. Sends no mail.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <Button type="button" variant="outline" onClick={handleCheckConnection} disabled={checking}>
+                {checking && <Loader2Icon className="animate-spin" />}
+                Check connection
+              </Button>
+              {connection && (
+                <div className="space-y-1 text-sm">
+                  <p className={connection.ok ? 'text-green-600' : 'text-red-600'}>
+                    {connection.ok ? 'Connected' : 'Not connected'} via {connection.transport}
+                    {connection.from ? ` (from ${connection.from})` : ''}
+                  </p>
+                  {connection.error && <p className="text-muted-foreground">{connection.error}</p>}
+                </div>
+              )}
             </CardContent>
           </Card>
 

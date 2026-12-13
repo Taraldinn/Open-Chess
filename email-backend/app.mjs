@@ -65,6 +65,7 @@ export function createApp({
   secret,
   smtpFrom,
   sendMail,
+  verify = null,
   now = Date.now,
   rateLimitPerMinute = 60,
   trustProxy = false,
@@ -120,7 +121,7 @@ export function createApp({
     try {
       const path = (req.url || '').split('?')[0];
       if (req.method === 'GET' && path === '/health') return reply(res, 200, 'ok', true);
-      if (path !== '/send') return reply(res, 404, { error: 'Not found' });
+      if (path !== '/send' && path !== '/verify') return reply(res, 404, { error: 'Not found' });
       if (req.method !== 'POST') return reply(res, 405, { error: 'Method not allowed' });
 
       const forwarded = trustProxy ? String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() : '';
@@ -144,6 +145,18 @@ export function createApp({
 
       const expected = createHmac('sha256', secret).update(`${timestamp}.${raw}`).digest('hex');
       if (!safeEqual(signature, expected)) return unauthorized(res);
+
+      if (path === '/verify') {
+        // Connection check: confirms the SMTP login works without sending any mail.
+        if (!verify) return reply(res, 501, { error: 'Verify is not available' });
+        try {
+          await verify();
+          return reply(res, 200, { ok: true });
+        } catch (err) {
+          const message = String(err?.message || 'SMTP connection failed').split('\n')[0].slice(0, 150);
+          return reply(res, 502, { error: message });
+        }
+      }
 
       let body;
       try {
