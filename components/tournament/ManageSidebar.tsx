@@ -63,7 +63,7 @@ function Group({
         <span className="flex-1 text-left">{label}</span>
         <ChevronDownIcon className={cn('size-4 text-muted-foreground transition-transform', open && 'rotate-180')} />
       </button>
-      {open && <ul className="mb-1 ml-5 mt-0.5 flex flex-col border-l pl-2">{children}</ul>}
+      {open && <ul className="mb-1 ml-5 mt-0.5 flex flex-col gap-1 border-l pl-2">{children}</ul>}
     </li>
   );
 }
@@ -129,7 +129,7 @@ export function ManageSidebar({ slug, name, isTeam, rounds, currentRound, totalR
 
   const nav = (
     <nav className="flex flex-col gap-1 p-3 text-sm">
-      <ul className="flex flex-col gap-0.5">
+      <ul className="flex flex-col gap-1">
         <li>
           <Link
             href={base}
