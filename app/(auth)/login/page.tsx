@@ -65,6 +65,7 @@ function LoginForm() {
   const [otpCode, setOtpCode] = useState('');
   const [otpLoading, setOtpLoading] = useState(false);
   const [otpSent, setOtpSent] = useState(false);
+  const [resetLoading, setResetLoading] = useState(false);
   const [verifyingOtp, setVerifyingOtp] = useState(false);
 
   const [googleLoading, setGoogleLoading] = useState(false);
@@ -214,6 +215,35 @@ function LoginForm() {
     router.refresh();
   };
 
+  const handleForgotPassword = async () => {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      notify({
+        title: 'Enter your email',
+        message: 'Type the email address for your account, then choose Forgot password.',
+        color: 'red',
+      });
+      return;
+    }
+
+    setResetLoading(true);
+    const supabase = createClient();
+    const { error } = await supabase.auth.resetPasswordForEmail(trimmedEmail, {
+      redirectTo: getAuthCallbackUrl('/reset-password'),
+    });
+    setResetLoading(false);
+
+    if (error) {
+      notify({ title: 'Reset Failed', message: error.message, color: 'red' });
+    } else {
+      notify({
+        title: 'Check Your Email',
+        message: `If an account exists for ${trimmedEmail}, a password reset link is on its way.`,
+        color: 'green',
+      });
+    }
+  };
+
   const handleGoogleSignIn = async () => {
     setGoogleLoading(true);
     const supabase = createClient();
@@ -322,6 +352,19 @@ function LoginForm() {
                   </button>
                 </div>
               </div>
+
+              {!isSignUp && (
+                <div className="-mt-2 text-right">
+                  <button
+                    type="button"
+                    onClick={handleForgotPassword}
+                    disabled={anyLoading}
+                    className="text-xs font-medium text-muted-foreground underline underline-offset-4 hover:text-foreground disabled:opacity-50"
+                  >
+                    {resetLoading ? 'Sending reset link…' : 'Forgot password?'}
+                  </button>
+                </div>
+              )}
 
               <Button type="submit" size="lg" disabled={anyLoading}>
                 {passwordLoading && <Loader2Icon className="animate-spin" />}
