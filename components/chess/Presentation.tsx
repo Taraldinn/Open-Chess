@@ -362,8 +362,12 @@ export function Presentation({ tournament, rounds, teams, teamByPlayer, teamStan
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      // A focused control keeps its own keys.
-      if ((e.target as HTMLElement).closest('button, select, a')) return;
+      // Leave browser shortcuts such as Ctrl+F alone.
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      // A focused list uses the arrows; a focused button or link uses Space.
+      const target = e.target as HTMLElement;
+      if (target.closest('select, input, textarea')) return;
+      if (e.key === ' ' && target.closest('button, a')) return;
       if (e.key === 'ArrowRight' || e.key === 'PageDown') go(1);
       else if (e.key === 'ArrowLeft' || e.key === 'PageUp') go(-1);
       else if (e.key === ' ') {
@@ -417,6 +421,10 @@ export function Presentation({ tournament, rounds, teams, teamByPlayer, teamStan
 
       <nav
         aria-label="Presentation controls"
+        // A mouse click must not leave a button focused, or Space would press it again.
+        onMouseDown={(e) => {
+          if ((e.target as HTMLElement).closest('button, a')) e.preventDefault();
+        }}
         className={cn(
           'flex flex-wrap items-center gap-2 px-4 py-2 transition-opacity focus-within:opacity-100',
           full && idle && 'opacity-0'
@@ -456,7 +464,10 @@ export function Presentation({ tournament, rounds, teams, teamByPlayer, teamStan
               aria-label="Round to present"
               className="h-8 rounded-md border bg-background px-2 text-sm"
               value={round?.number}
-              onChange={(e) => setPicked(Number(e.target.value) === latest ? null : Number(e.target.value))}
+              onChange={(e) => {
+                setPicked(Number(e.target.value) === latest ? null : Number(e.target.value));
+                e.target.blur();
+              }}
             >
               {rounds.map((r) => (
                 <option key={r.number} value={r.number}>Round {r.number}</option>
@@ -467,7 +478,10 @@ export function Presentation({ tournament, rounds, teams, teamByPlayer, teamStan
             aria-label="Seconds per slide"
             className="h-8 rounded-md border bg-background px-2 text-sm"
             value={seconds}
-            onChange={(e) => setSeconds(Number(e.target.value))}
+            onChange={(e) => {
+              setSeconds(Number(e.target.value));
+              e.target.blur();
+            }}
           >
             {[8, 12, 20, 30].map((n) => (
               <option key={n} value={n}>{n}s</option>
