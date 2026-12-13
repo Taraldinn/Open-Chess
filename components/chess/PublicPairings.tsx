@@ -20,6 +20,8 @@ export interface PublicBoardItem {
   result: GameResult;
   whiteName: string;
   whiteRating?: number | null;
+  whiteClub?: string | null;
+  blackClub?: string | null;
   blackName?: string | null;
   blackRating?: number | null;
 }
@@ -37,7 +39,16 @@ interface PublicPairingsProps {
   hideRoundTabs?: boolean;
   tournamentId?: string;
   pendingReports?: Record<string, PendingResultReport>;
+  /** Games shown with Black on the left, so a team keeps its side of the match. */
+  flipped?: Set<string>;
 }
+
+const MIRRORED: Partial<Record<GameResult, GameResult>> = {
+  white_win: 'black_win',
+  black_win: 'white_win',
+  white_forfeit_win: 'black_forfeit_win',
+  black_forfeit_win: 'white_forfeit_win',
+};
 
 export function formatResultBadge(result: GameResult, isBye: boolean) {
   if (isBye) return <Badge variant="secondary" className="tabular-nums">1 - 0 (BYE)</Badge>;
@@ -61,8 +72,10 @@ function PlayerSide({
   color,
   name,
   rating,
+  club,
   alignRight,
 }: {
+  club?: string | null;
   color: 'white' | 'black';
   name: string;
   rating?: number | null;
@@ -78,8 +91,10 @@ function PlayerSide({
       <ColorChip color={color} showLabel={false} />
       <div className="min-w-0">
         <p className="truncate text-sm font-semibold">{name}</p>
-        {rating ? (
-          <p className="text-xs tabular-nums text-muted-foreground">{rating}</p>
+        {rating || club ? (
+          <p className="truncate text-xs tabular-nums text-muted-foreground">
+            {[rating, club].filter(Boolean).join(' · ')}
+          </p>
         ) : null}
       </div>
     </div>
@@ -93,6 +108,7 @@ export function PublicPairings({
   hideRoundTabs = false,
   tournamentId,
   pendingReports,
+  flipped,
 }: PublicPairingsProps) {
   const [selectedRound, setSelectedRound] = useState<string>(
     String(currentRound || (rounds.length > 0 ? rounds[rounds.length - 1].number : 1))
@@ -164,6 +180,15 @@ export function PublicPairings({
         </div>
       )}
 
+      {!hideRoundTabs && activeRound && (
+        <p className="text-xs tabular-nums text-muted-foreground">
+          {activeRound.games.length} boards · {activeRound.games.filter((g) => g.result !== 'unplayed').length} finished
+          {' · '}White {activeRound.games.filter((g) => g.result === 'white_win' || g.result === 'black_forfeit_win').length}
+          {' · '}Draws {activeRound.games.filter((g) => g.result === 'draw').length}
+          {' · '}Black {activeRound.games.filter((g) => g.result === 'black_win' || g.result === 'white_forfeit_win').length}
+        </p>
+      )}
+
       {!activeRound || games.length === 0 ? (
         <div className="rounded-xl border bg-card p-6 text-center text-sm text-muted-foreground">
           No pairings published for this round yet.
@@ -172,6 +197,16 @@ export function PublicPairings({
         <div className="divide-y overflow-hidden rounded-xl border bg-card">
           {games.map((game) => {
             const isBye = game.result === 'bye' || !game.blackId;
+            const swap = flipped?.has(game.id) ?? false;
+            // The result as read from the left-hand player.
+            const shownResult = swap ? (MIRRORED[game.result] ?? game.result) : game.result;
+            const white = { color: 'white' as const, name: game.whiteName, rating: game.whiteRating, club: game.whiteClub };
+            const black = { color: 'black' as const, name: game.blackName || 'TBD', rating: game.blackRating, club: game.blackClub };
+            const bye = (
+              <div className={cn('text-xs font-medium text-muted-foreground', !swap && 'md:text-right')}>
+                Full-point bye
+              </div>
+            );
             return (
               <div
                 key={game.id}
@@ -181,27 +216,16 @@ export function PublicPairings({
                   <span className="inline-flex h-6 min-w-8 items-center justify-center rounded bg-muted px-1.5 text-xs font-semibold tabular-nums text-foreground">
                     B{game.board}
                   </span>
-                  <div className="md:hidden">{formatResultBadge(game.result, isBye)}</div>
+                  <div className="md:hidden">{formatResultBadge(shownResult, isBye)}</div>
                 </div>
 
-                <PlayerSide color="white" name={game.whiteName} rating={game.whiteRating} />
+                {isBye && swap ? bye : <PlayerSide {...(swap ? black : white)} />}
 
                 <div className="hidden md:flex md:justify-center">
-                  {formatResultBadge(game.result, isBye)}
+                  {formatResultBadge(shownResult, isBye)}
                 </div>
 
-                {isBye ? (
-                  <div className="text-xs font-medium text-muted-foreground md:text-right">
-                    Full-point bye
-                  </div>
-                ) : (
-                  <PlayerSide
-                    color="black"
-                    name={game.blackName || 'TBD'}
-                    rating={game.blackRating}
-                    alignRight
-                  />
-                )}
+                {isBye && !swap ? bye : <PlayerSide {...(swap ? white : black)} alignRight />}
 
                 {tournamentId && !isBye && game.result === 'unplayed' && activeRound.status === 'published' && (
                   <div className="col-span-full flex flex-wrap items-center justify-end gap-1.5 border-t pt-2 text-xs">
@@ -218,7 +242,7 @@ export function PublicPairings({
                           variant="outline"
                           className="h-7 px-2 text-xs"
                           disabled={submittingGameId === game.id}
-                          onClick={() => handleReport(game.id, 'white_win')}
+                          onClick={() => handleReport(game.id, swap ? 'black_win' : 'white_win')}
                         >
                           1 - 0
                         </Button>
@@ -238,7 +262,7 @@ export function PublicPairings({
                           variant="outline"
                           className="h-7 px-2 text-xs"
                           disabled={submittingGameId === game.id}
-                          onClick={() => handleReport(game.id, 'black_win')}
+                          onClick={() => handleReport(game.id, swap ? 'white_win' : 'black_win')}
                         >
                           0 - 1
                         </Button>

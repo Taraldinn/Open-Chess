@@ -24,7 +24,6 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { ShimmerButton } from '@/components/ui/shimmer-button';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -77,8 +76,7 @@ interface PlayerListProps {
   tournamentStatus: string;
   currentRound: number;
   initialPlayers: PlayerItem[];
-  onStartTournament: () => void;
-  isStarting: boolean;
+  onGoToRounds: () => void;
 }
 
 export function PlayerList({
@@ -87,8 +85,7 @@ export function PlayerList({
   tournamentStatus,
   currentRound,
   initialPlayers,
-  onStartTournament,
-  isStarting,
+  onGoToRounds,
 }: PlayerListProps) {
   const router = useRouter();
   const [players, setPlayers] = useState<PlayerItem[]>(initialPlayers);
@@ -382,18 +379,10 @@ export function PlayerList({
             <MailIcon />
             Email private links
           </Button>
-          <ShimmerButton
-            type="button"
-            onClick={onStartTournament}
-            disabled={activeCount < 2 || isStarting}
-            background="var(--primary)"
-            shimmerColor="#ffffff"
-            borderRadius="10px"
-            className="h-8 gap-1.5 px-3.5 py-1.5 text-sm font-semibold shadow-sm disabled:pointer-events-none disabled:opacity-50"
-          >
-            {isStarting ? <Loader2Icon className="size-4 animate-spin" /> : <PlayIcon className="size-4" />}
-            {tournamentStatus === 'draft' ? 'Start tournament (gen round 1)' : 'Go to rounds'}
-          </ShimmerButton>
+          <Button type="button" size="sm" onClick={onGoToRounds}>
+            <PlayIcon />
+            Go to rounds
+          </Button>
         </div>
       </div>
 

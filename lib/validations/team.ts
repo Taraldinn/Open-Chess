@@ -18,9 +18,12 @@ export const createTeamSchema = z.object({
   name: teamNameSchema,
   seed: z.number().int().min(1).optional().nullable(),
   flag: teamFlagSchema,
+  institute: z.string().trim().max(80).optional().nullable(),
+  club: z.string().trim().max(80).optional().nullable(),
 });
 
 export const addTeamPlayerSchema = z.object({
+  email: z.string().trim().email('Enter a valid email address').max(254),
   teamId: z.string().uuid(),
   name: z.string().trim().min(1, 'Player name is required').max(80),
   rating: z.number().int().min(0).max(3500).optional().nullable(),

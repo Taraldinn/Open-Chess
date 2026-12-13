@@ -3,6 +3,8 @@
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import { assertTournamentAdmin } from './authGuards';
+import { affiliationError, ensureClub } from '@/lib/teams/clubs';
+import { savePlayerEmails } from '@/lib/participantContacts';
 import { generatePortalToken } from '@/lib/notifications/dispatch';
 
 const submitRegistrationSchema = z.object({
@@ -363,6 +365,7 @@ export async function updateRegistrationSettingsAction(
 }
 
 const teamRegistrationPlayerSchema = z.object({
+  email: z.string().trim().email('Every player needs a valid email address').max(254),
   name: z.string().trim().min(1, 'Player name is required').max(80),
   rating: z.number().int().min(0).max(3500).optional().nullable(),
   role: z.enum(['regular', 'substitute']),
@@ -376,6 +379,8 @@ const submitTeamRegistrationSchema = z.object({
   captainEmail: z.string().email().optional().nullable().or(z.literal('')),
   captainPhone: z.string().max(30).optional().nullable().or(z.literal('')),
   notes: z.string().max(300).optional().nullable().or(z.literal('')),
+  institute: z.string().trim().max(80).optional().nullable(),
+  club: z.string().trim().max(80).optional().nullable(),
   players: z.array(teamRegistrationPlayerSchema).min(4).max(6),
 });
 
@@ -387,7 +392,9 @@ export interface PendingTeamRegistration {
   captain_email: string | null;
   captain_phone: string | null;
   notes: string | null;
-  players: { name: string; rating: number | null; role: 'regular' | 'substitute' }[];
+  institute?: string | null;
+  club?: string | null;
+  players: { name: string; rating: number | null; role: 'regular' | 'substitute'; email?: string }[];
   status: 'pending' | 'approved' | 'rejected';
   created_at: string;
 }
@@ -397,6 +404,8 @@ export async function submitTeamRegistrationAction(
 ) {
   try {
     const validated = submitTeamRegistrationSchema.parse(input);
+    const affiliation = affiliationError(validated.institute, validated.club);
+    if (affiliation) return { success: false, error: affiliation };
     const regularCount = validated.players.filter((p) => p.role === 'regular').length;
     const subCount = validated.players.filter((p) => p.role === 'substitute').length;
     if (regularCount !== 4 || subCount > 2) {
@@ -467,10 +476,13 @@ export async function submitTeamRegistrationAction(
       captain_email: validated.captainEmail?.trim() || null,
       captain_phone: validated.captainPhone?.trim() || null,
       notes: validated.notes?.trim() || null,
+      institute: validated.institute?.trim() || null,
+      club: validated.club?.trim() || null,
       players: validated.players.map((p) => ({
         name: p.name.trim(),
         rating: p.rating ?? null,
         role: p.role,
+        email: p.email,
       })),
       status: 'pending',
       created_at: new Date().toISOString(),
@@ -488,6 +500,8 @@ export async function submitTeamRegistrationAction(
         type: 'team_registration',
         flag: entry.flag,
         notes: entry.notes,
+        institute: entry.institute,
+        club: entry.club,
         players: entry.players,
       }),
       status: 'pending',
@@ -524,6 +538,8 @@ function parseTeamRowFromRegistration(row: any): PendingTeamRegistration | null 
       captain_email: row.email ?? null,
       captain_phone: row.phone ?? null,
       notes: parsed.notes ?? null,
+      institute: parsed.institute ?? null,
+      club: parsed.club ?? null,
       players: parsed.players,
       status: row.status || 'pending',
       created_at: row.created_at || new Date().toISOString(),
@@ -585,12 +601,15 @@ export async function acceptTeamRegistrationAction(tournamentId: string, registr
       .select('*', { count: 'exact', head: true })
       .eq('tournament_id', tournamentId);
 
+    const clubId = await ensureClub(supabase, tournamentId, reg.institute, reg.club);
+
     const { data: createdTeam, error: teamErr } = await supabase
       .from('teams')
       .insert({
         tournament_id: tournamentId,
         name: reg.team_name,
         seed: (teamCount ?? 0) + 1,
+        ...(clubId ? { club_id: clubId } : {}),
       })
       .select()
       .single();
@@ -624,9 +643,25 @@ export async function acceptTeamRegistrationAction(tournamentId: string, registr
     const { data: insertedPlayers, error: playersErr } = await supabase
       .from('players')
       .insert(playerRows)
-      .select('id');
+      .select('id, name');
     if (playersErr) {
       return { success: false, error: playersErr.message };
+    }
+
+    const emailByName = new Map(reg.players.map((p) => [p.name, p.email]));
+    try {
+      await savePlayerEmails(
+        supabase,
+        tournamentId,
+        (insertedPlayers ?? []).flatMap((p: any) => {
+          const email = emailByName.get(p.name);
+          return email ? [{ playerId: p.id, email }] : [];
+        })
+      );
+    } catch (err) {
+      await supabase.from('players').delete().in('id', (insertedPlayers ?? []).map((p: any) => p.id));
+      await supabase.from('teams').delete().eq('id', createdTeam.id);
+      throw err;
     }
 
     if (insertedPlayers && insertedPlayers.length > 0) {

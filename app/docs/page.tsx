@@ -139,7 +139,7 @@ export default function DocsPage() {
             <Card className="gap-2 p-5">
               <h3 className="font-semibold">Step 3 · Generate &amp; Publish Rounds</h3>
               <p className="text-sm text-muted-foreground">
-                Click <strong>Start Tournament</strong> to generate Round 1 in draft, review or flip
+                Open <strong>R1</strong> in the sidebar and generate the draw, review or flip
                 colors if needed, then click <strong>Publish Round</strong> so players see live boards.
               </p>
             </Card>

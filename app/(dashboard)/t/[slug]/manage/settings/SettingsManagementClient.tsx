@@ -99,7 +99,16 @@ function fromDatetimeLocalValue(value: string): string | null {
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
-export function SettingsManagementClient({ tournament }: { tournament: SettingsTournamentProp }) {
+export type SettingsSection = 'details' | 'format' | 'standings' | 'registration' | 'homepage';
+
+/** One form holds every setting; `section` picks the part on screen, so saving keeps the rest as it was. */
+export function SettingsManagementClient({
+  tournament,
+  section,
+}: {
+  tournament: SettingsTournamentProp;
+  section: SettingsSection;
+}) {
   const router = useRouter();
   const isLocked = tournament.current_round > 0;
   const minRounds = Math.max(1, tournament.current_round);
@@ -318,6 +327,7 @@ export function SettingsManagementClient({ tournament }: { tournament: SettingsT
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-6 pb-8">
       {/* Card 1: General & Visibility */}
+      {section === 'details' && (
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -416,8 +426,10 @@ export function SettingsManagementClient({ tournament }: { tournament: SettingsT
           </div>
         </CardContent>
       </Card>
+      )}
 
       {/* Card 2: Format, Rounds & Scoring */}
+      {section === 'format' && (
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -553,20 +565,24 @@ export function SettingsManagementClient({ tournament }: { tournament: SettingsT
           )}
         </CardContent>
       </Card>
+      )}
 
       {/* Card 3: Tie-breaks & Registration */}
+      {(section === 'standings' || section === 'registration') && (
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <UsersIcon className="size-4 text-primary" />
-            Tie-breaks &amp; Registration
+            {section === 'standings' ? 'Tie-breaks' : 'Registration and check-in'}
           </CardTitle>
           <CardDescription>
-            Choose and order tie-break criteria, plus late entry and check-in rules.
+            {section === 'standings'
+              ? 'Choose and order the tie-break criteria.'
+              : 'Sign-ups, late entry and check-in rules.'}
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-5">
-          <div className="flex flex-col gap-3">
+          <div className={section === 'standings' ? 'flex flex-col gap-3' : 'hidden'}>
             <div>
               <Label>Tie-break priority order</Label>
               <p className="text-xs text-muted-foreground">
@@ -634,7 +650,7 @@ export function SettingsManagementClient({ tournament }: { tournament: SettingsT
             </div>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className={section === 'registration' ? 'grid gap-3 sm:grid-cols-2' : 'hidden'}>
             <label className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm">
               <div>
                 <p className="font-medium">Allow late entry</p>
@@ -677,8 +693,10 @@ export function SettingsManagementClient({ tournament }: { tournament: SettingsT
           </div>
         </CardContent>
       </Card>
+      )}
 
       {/* Card 4: Public Homepage */}
+      {section === 'homepage' && (
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -781,6 +799,7 @@ export function SettingsManagementClient({ tournament }: { tournament: SettingsT
           </div>
         </CardContent>
       </Card>
+      )}
 
       <div className="flex items-center justify-end gap-3">
         <Button type="submit" disabled={saving}>

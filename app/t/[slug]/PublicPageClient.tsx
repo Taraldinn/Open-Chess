@@ -22,6 +22,7 @@ import { NumberTicker } from '@/components/ui/number-ticker';
 import { Progress } from '@/components/ui/progress';
 import { ShineBorder } from '@/components/ui/shine-border';
 import { ShinyButton } from '@/components/ui/shiny-button';
+import { Card } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   Table,
@@ -32,12 +33,16 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { PublicPairings, PublicRoundItem } from '@/components/chess/PublicPairings';
+import { PublicTeamMatches, affiliationLabel, type PublicTeam } from '@/components/chess/PublicTeamMatches';
+import { PublicTeamStandings, type TeamRoundCell } from '@/components/chess/PublicTeamStandings';
+import { LandingContent } from '@/components/chess/LandingContent';
 import { StandingsTable } from '@/components/chess/StandingsTable';
 import { Crosstable } from '@/components/chess/Crosstable';
 import { RealtimeListener } from '@/components/chess/RealtimeListener';
 import { ExportShareModal } from '@/components/chess/ExportShareModal';
 import { cn } from '@/lib/utils';
 import type { PastGame, PlayerInfo, StandingRow } from '@/lib/formats';
+import type { TeamStandingRow } from '@/lib/formats/teamSwiss';
 import type { PublicHomepageConfig } from '@/types/database';
 
 const VALID_TABS = new Set(['overview', 'pairings', 'standings', 'crosstable', 'players', 'info']);
@@ -48,6 +53,14 @@ interface Props {
   allGames: PastGame[];
   publicRounds: PublicRoundItem[];
   standings: StandingRow[];
+  visible: { draws: boolean; results: boolean; standings: boolean; participants: boolean };
+  /** Team tournaments only. */
+  team: {
+    teams: PublicTeam[];
+    teamByPlayer: Record<string, string>;
+    standings: TeamStandingRow[];
+    results: Record<number, Record<string, TeamRoundCell>>;
+  } | null;
   initialTab?: string;
   isAdmin?: boolean;
   homepageEnabled?: boolean;
@@ -74,6 +87,8 @@ export function PublicPageClient({
   allGames,
   publicRounds,
   standings,
+  visible,
+  team,
   initialTab,
   isAdmin = false,
   homepageEnabled = true,
@@ -132,7 +147,7 @@ export function PublicPageClient({
             Public homepage is currently disabled (or tournament is private). Only tournament
             admins can see this page.{' '}
             <Link
-              href={`/t/${tournament.slug}/manage/settings`}
+              href={`/t/${tournament.slug}/manage/settings/homepage`}
               className="font-medium underline underline-offset-4"
             >
               Manage settings
@@ -237,22 +252,30 @@ export function PublicPageClient({
               <HomeIcon />
               Overview
             </TabsTrigger>
+            {visible.draws && (
             <TabsTrigger value="pairings" className="px-3 pb-2">
               <FlameIcon />
               Pairings
             </TabsTrigger>
+            )}
+            {visible.standings && (
             <TabsTrigger value="standings" className="px-3 pb-2">
               <TrophyIcon />
               Standings
             </TabsTrigger>
+            )}
+            {visible.standings && visible.draws && (
             <TabsTrigger value="crosstable" className="px-3 pb-2">
               <BarChart3Icon />
               Crosstable
             </TabsTrigger>
+            )}
+            {visible.participants && (
             <TabsTrigger value="players" className="px-3 pb-2">
               <UsersIcon />
               Players ({players.length})
             </TabsTrigger>
+            )}
             <TabsTrigger value="info" className="px-3 pb-2">
               <InfoIcon />
               Rules &amp; info
@@ -260,7 +283,53 @@ export function PublicPageClient({
           </TabsList>
         </div>
 
+        {(tournament.settings?.events?.length ?? 0) > 0 && (
+          <Card className="my-4 p-4">
+            <h2 className="mb-2 font-semibold">Schedule</h2>
+            <ul className="flex flex-col divide-y text-sm">
+              {tournament.settings.events.map((e: { id: string; date: string; time: string; title: string }) => (
+                <li key={e.id} className="flex flex-wrap gap-x-4 py-1.5">
+                  <span className="w-32 tabular-nums text-muted-foreground">
+                    {e.date} {e.time}
+                  </span>
+                  <span>{e.title}</span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
+
         <TabsContent value="overview">
+          {tournament.settings?.landing?.enabled && <LandingContent landing={tournament.settings.landing} />}
+          {!(tournament.settings?.landing?.enabled && tournament.settings.landing.onlyContent) && (
+          <>
+          {team && team.standings.length > 0 && (
+            <section className="mb-5 overflow-hidden rounded-xl border bg-card">
+              <div className="flex items-center justify-between border-b px-4 py-3">
+                <h2 className="text-sm font-semibold">Leading teams</h2>
+                <Button variant="ghost" size="sm" onClick={() => handleTabChange('standings')}>
+                  Team standings
+                </Button>
+              </div>
+              <ul className="divide-y">
+                {team.standings.slice(0, 3).map((row) => (
+                  <li key={row.teamId} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
+                    <span className="min-w-0">
+                      <span className="font-semibold">
+                        {row.rank}. {row.teamName}
+                      </span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {affiliationLabel(team.teams.find((t) => t.id === row.teamId))}
+                      </span>
+                    </span>
+                    <span className="shrink-0 tabular-nums">
+                      {row.matchPoints} match pts · {row.gamePoints} board pts
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           {(headline || hasHomepageDetails) && (
             <section className="mb-5 rounded-xl border bg-card p-5">
               {headline && (
@@ -373,23 +442,51 @@ export function PublicPageClient({
               </div>
             </section>
           </div>
+          </>
+          )}
         </TabsContent>
 
         <TabsContent value="pairings">
-          <PublicPairings
-            rounds={publicRounds}
-            currentRound={tournament.current_round}
-            tournamentId={tournament.id}
-            pendingReports={tournament.settings?.pendingResultReports}
-          />
+          {team ? (
+            <PublicTeamMatches
+              rounds={publicRounds}
+              currentRound={tournament.current_round}
+              teams={team.teams}
+              teamByPlayer={team.teamByPlayer}
+              tournamentId={tournament.id}
+              pendingReports={tournament.settings?.pendingResultReports}
+            />
+          ) : (
+            <PublicPairings
+              rounds={publicRounds}
+              currentRound={tournament.current_round}
+              tournamentId={tournament.id}
+              pendingReports={tournament.settings?.pendingResultReports}
+            />
+          )}
         </TabsContent>
 
         <TabsContent value="standings">
+          {team && (
+            <>
+              <h2 className="mb-2 text-sm font-semibold">Team standings</h2>
+              <div className="mb-5 overflow-x-auto rounded-xl border bg-card">
+                <PublicTeamStandings
+                  standings={team.standings}
+                  teams={team.teams}
+                  rounds={publicRounds.map((r) => r.number)}
+                  results={team.results}
+                />
+              </div>
+              <h2 className="mb-2 text-sm font-semibold">Player standings</h2>
+            </>
+          )}
           <div className="overflow-x-auto rounded-xl border bg-card">
             <StandingsTable
               standings={standings}
               tournamentSlug={tournament.slug}
               tieBreaks={tournament.settings?.tieBreaks}
+              games={visible.results ? allGames : []}
             />
           </div>
         </TabsContent>
@@ -408,7 +505,14 @@ export function PublicPageClient({
                   <TableHead className="w-16">Seed</TableHead>
                   <TableHead>Name</TableHead>
                   <TableHead className="tabular-nums">Rating</TableHead>
-                  <TableHead>Club / Federation</TableHead>
+                  {team ? (
+                    <>
+                      <TableHead>Team</TableHead>
+                      <TableHead>Institute › Club</TableHead>
+                    </>
+                  ) : (
+                    <TableHead>Club / Federation</TableHead>
+                  )}
                   <TableHead>Status</TableHead>
                 </TableRow>
               </TableHeader>
@@ -425,7 +529,19 @@ export function PublicPageClient({
                       </Link>
                     </TableCell>
                     <TableCell className="tabular-nums">{p.rating || '-'}</TableCell>
-                    <TableCell>{p.club || '-'}</TableCell>
+                    {team ? (
+                      (() => {
+                        const mine = team.teams.find((t) => t.id === team.teamByPlayer[p.id]);
+                        return (
+                          <>
+                            <TableCell>{mine?.name ?? '-'}</TableCell>
+                            <TableCell>{affiliationLabel(mine) || '-'}</TableCell>
+                          </>
+                        );
+                      })()
+                    ) : (
+                      <TableCell>{p.club || '-'}</TableCell>
+                    )}
                     <TableCell>
                       <Badge variant={p.status === 'active' ? 'secondary' : 'destructive'}>
                         {p.status}

@@ -17,6 +17,7 @@ import { notify } from '@/lib/notify';
 interface PlayerRow {
   name: string;
   rating: string;
+  email: string;
 }
 
 interface Props {
@@ -25,15 +26,15 @@ interface Props {
 }
 
 const EMPTY_REGULARS: PlayerRow[] = [
-  { name: '', rating: '' },
-  { name: '', rating: '' },
-  { name: '', rating: '' },
-  { name: '', rating: '' },
+  { name: '', rating: '', email: '' },
+  { name: '', rating: '', email: '' },
+  { name: '', rating: '', email: '' },
+  { name: '', rating: '', email: '' },
 ];
 
 const EMPTY_SUBS: PlayerRow[] = [
-  { name: '', rating: '' },
-  { name: '', rating: '' },
+  { name: '', rating: '', email: '' },
+  { name: '', rating: '', email: '' },
 ];
 
 export function TeamRegistrationForm({ tournament, token }: Props) {
@@ -42,6 +43,8 @@ export function TeamRegistrationForm({ tournament, token }: Props) {
   const [captainEmail, setCaptainEmail] = useState('');
   const [captainPhone, setCaptainPhone] = useState('');
   const [notes, setNotes] = useState('');
+  const [institute, setInstitute] = useState('');
+  const [club, setClub] = useState('');
   const [regulars, setRegulars] = useState<PlayerRow[]>(EMPTY_REGULARS);
   const [subs, setSubs] = useState<PlayerRow[]>(EMPTY_SUBS);
   const [loading, setLoading] = useState(false);
@@ -61,6 +64,8 @@ export function TeamRegistrationForm({ tournament, token }: Props) {
     setCaptainEmail('');
     setCaptainPhone('');
     setNotes('');
+    setInstitute('');
+    setClub('');
     setRegulars(EMPTY_REGULARS);
     setSubs(EMPTY_SUBS);
     setSubmitted(false);
@@ -70,6 +75,11 @@ export function TeamRegistrationForm({ tournament, token }: Props) {
     e.preventDefault();
     if (teamName.trim().length < 2) {
       notify({ title: 'Team name required', message: 'Enter at least 2 characters.', color: 'red' });
+      return;
+    }
+
+    if ([...regulars, ...subs.filter((x) => x.name.trim())].some((r) => r.name.trim() && !r.email.trim())) {
+      notify({ title: 'Email required', message: 'Every player needs an email for draws and results.', color: 'red' });
       return;
     }
 
@@ -85,6 +95,7 @@ export function TeamRegistrationForm({ tournament, token }: Props) {
     const players = [
       ...regulars.map((r) => ({
         name: r.name.trim(),
+        email: r.email.trim(),
         rating: r.rating ? Number(r.rating) : null,
         role: 'regular' as const,
       })),
@@ -92,6 +103,7 @@ export function TeamRegistrationForm({ tournament, token }: Props) {
         .filter((s) => s.name.trim().length > 0)
         .map((s) => ({
           name: s.name.trim(),
+          email: s.email.trim(),
           rating: s.rating ? Number(s.rating) : null,
           role: 'substitute' as const,
         })),
@@ -107,6 +119,8 @@ export function TeamRegistrationForm({ tournament, token }: Props) {
         captainEmail: captainEmail.trim() || null,
         captainPhone: captainPhone.trim() || null,
         notes: notes.trim() || null,
+        institute: institute.trim() || null,
+        club: club.trim() || null,
         players,
       });
 
@@ -191,7 +205,7 @@ export function TeamRegistrationForm({ tournament, token }: Props) {
         <CardHeader className="pb-3">
           <CardTitle className="text-lg">Team Registration</CardTitle>
           <CardDescription>
-            Pick your team flag, enter your team name, and list 4 regular board players (plus up to 2 optional substitutes).
+            Pick your team flag, enter your team name, and list 4 regular board players (plus up to 2 optional substitutes). Each player needs an email to receive draws and results.
           </CardDescription>
         </CardHeader>
 
@@ -212,6 +226,30 @@ export function TeamRegistrationForm({ tournament, token }: Props) {
                 value={teamName}
                 onChange={(e) => setTeamName(e.currentTarget.value)}
                 autoFocus
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="institute-name">Institute Name</Label>
+              <Input
+                id="institute-name"
+                maxLength={80}
+                placeholder="e.g. Premier University"
+                value={institute}
+                onChange={(e) => setInstitute(e.currentTarget.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="club-name">Club Name</Label>
+              <Input
+                id="club-name"
+                maxLength={80}
+                required={institute.trim().length > 0}
+                placeholder="e.g. CSE Chess Club"
+                value={club}
+                onChange={(e) => setClub(e.currentTarget.value)}
               />
             </div>
           </div>
@@ -252,7 +290,7 @@ export function TeamRegistrationForm({ tournament, token }: Props) {
               {regulars.map((row, idx) => (
                 <div
                   key={idx}
-                  className="grid grid-cols-1 gap-2 rounded-lg border bg-muted/20 p-2.5 sm:grid-cols-[64px_1fr_100px] sm:items-center sm:border-0 sm:bg-transparent sm:p-0"
+                  className="grid grid-cols-1 gap-2 rounded-lg border bg-muted/20 p-2.5 sm:grid-cols-[64px_1fr_1fr_90px] sm:items-center sm:border-0 sm:bg-transparent sm:p-0"
                 >
                   <span className="text-xs font-semibold tabular-nums text-muted-foreground">
                     Board {idx + 1}
@@ -263,6 +301,14 @@ export function TeamRegistrationForm({ tournament, token }: Props) {
                     placeholder={idx === 0 ? 'Player 1 (Captain)' : `Player ${idx + 1} name`}
                     value={row.name}
                     onChange={(e) => updateRegular(idx, 'name', e.currentTarget.value)}
+                  />
+                  <Input
+                    type="email"
+                    required
+                    aria-label={`Board ${idx + 1} email`}
+                    placeholder="Email"
+                    value={row.email}
+                    onChange={(e) => updateRegular(idx, 'email', e.currentTarget.value)}
                   />
                   <Input
                     type="number"
@@ -285,7 +331,7 @@ export function TeamRegistrationForm({ tournament, token }: Props) {
               {subs.map((row, idx) => (
                 <div
                   key={idx}
-                  className="grid grid-cols-1 gap-2 rounded-lg border bg-muted/20 p-2.5 sm:grid-cols-[64px_1fr_100px] sm:items-center sm:border-0 sm:bg-transparent sm:p-0"
+                  className="grid grid-cols-1 gap-2 rounded-lg border bg-muted/20 p-2.5 sm:grid-cols-[64px_1fr_1fr_90px] sm:items-center sm:border-0 sm:bg-transparent sm:p-0"
                 >
                   <span className="text-xs font-medium tabular-nums text-muted-foreground">
                     Sub {idx + 1}
@@ -295,6 +341,14 @@ export function TeamRegistrationForm({ tournament, token }: Props) {
                     placeholder={`Substitute ${idx + 1} name (optional)`}
                     value={row.name}
                     onChange={(e) => updateSub(idx, 'name', e.currentTarget.value)}
+                  />
+                  <Input
+                    type="email"
+                    required={row.name.trim().length > 0}
+                    aria-label={`Substitute ${idx + 1} email`}
+                    placeholder="Email"
+                    value={row.email}
+                    onChange={(e) => updateSub(idx, 'email', e.currentTarget.value)}
                   />
                   <Input
                     type="number"

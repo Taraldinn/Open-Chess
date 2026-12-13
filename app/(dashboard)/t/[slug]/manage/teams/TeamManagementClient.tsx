@@ -7,6 +7,7 @@ import {
   CopyIcon,
   CrownIcon,
   LinkIcon,
+  MailIcon,
   Loader2Icon,
   MoreVerticalIcon,
   PlusIcon,
@@ -34,7 +35,9 @@ import {
   revokeCaptainInviteAction,
   setTeamCaptainAction,
   setTeamFlagAction,
+  setTeamClubAction,
   setTeamPlayerRoleAction,
+  setTeamPlayerEmailAction,
 } from '@/lib/actions/teams';
 import { TeamFlagPicker } from '@/components/teams/TeamFlagPicker';
 import { BulkTeamImportDialog } from '@/components/teams/BulkTeamImportDialog';
@@ -48,12 +51,15 @@ export interface TeamPlayerItem {
   name: string;
   rating: number | null;
   role: TeamRole | null;
+  email: string | null;
 }
 
 export interface TeamItem {
   id: string;
   name: string;
   flag: string | null;
+  institute: string | null;
+  club: string | null;
   seed: number | null;
   status: 'active' | 'withdrawn';
   captainPlayerId: string | null;
@@ -84,6 +90,28 @@ function TeamCard({
 }) {
   const [playerName, setPlayerName] = useState('');
   const [playerRating, setPlayerRating] = useState('');
+  const [playerEmail, setPlayerEmail] = useState('');
+  const [editing, setEditing] = useState<{ id: string; email: string } | null>(null);
+
+  const [clubEdit, setClubEdit] = useState<{ institute: string; club: string } | null>(null);
+
+  const saveClub = () => {
+    if (!clubEdit) return;
+    const { institute, club } = clubEdit;
+    run(async () => {
+      await setTeamClubAction(team.id, institute, club);
+      setClubEdit(null);
+    }, 'Club saved');
+  };
+
+  const saveEmail = () => {
+    if (!editing?.email.trim()) return;
+    const { id, email } = editing;
+    run(async () => {
+      await setTeamPlayerEmailAction(id, email);
+      setEditing(null);
+    }, 'Email saved');
+  };
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -109,15 +137,17 @@ function TeamCard({
 
   const addPlayer = async () => {
     const name = playerName.trim();
-    if (!name) return;
+    if (!name || !playerEmail.trim()) return;
     await run(async () => {
       await addTeamPlayerAction({
         teamId: team.id,
         name,
+        email: playerEmail.trim(),
         rating: playerRating ? Number(playerRating) : null,
       });
       setPlayerName('');
       setPlayerRating('');
+      setPlayerEmail('');
     });
   };
 
@@ -155,6 +185,15 @@ function TeamCard({
             {summary.regular}/{ROSTER_LIMITS.regular} regular · {summary.substitutes}/{ROSTER_LIMITS.substitute}{' '}
             substitutes
           </p>
+          {!clubEdit && (
+            <button
+              type="button"
+              className="text-left text-xs text-muted-foreground underline-offset-2 hover:underline"
+              onClick={() => setClubEdit({ institute: team.institute ?? '', club: team.club ?? '' })}
+            >
+              {team.club ? [team.institute, team.club].filter(Boolean).join(' › ') : 'Add institute and club'}
+            </button>
+          )}
         </div>
         <DropdownMenu>
           <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Team actions" />}>
@@ -181,6 +220,38 @@ function TeamCard({
         </DropdownMenu>
       </div>
 
+      {clubEdit && (
+        <form
+          className="grid gap-2 sm:grid-cols-[1fr_1fr_auto_auto]"
+          onSubmit={(e) => {
+            e.preventDefault();
+            saveClub();
+          }}
+        >
+          <Input
+            autoFocus
+            list="institute-names"
+            aria-label="Institute name"
+            placeholder="Institute name"
+            value={clubEdit.institute}
+            onChange={(e) => setClubEdit({ ...clubEdit, institute: e.currentTarget.value })}
+          />
+          <Input
+            list="club-names"
+            aria-label="Club name"
+            placeholder="Club name"
+            value={clubEdit.club}
+            onChange={(e) => setClubEdit({ ...clubEdit, club: e.currentTarget.value })}
+          />
+          <Button type="submit" size="sm" disabled={busy}>
+            Save
+          </Button>
+          <Button type="button" size="sm" variant="ghost" onClick={() => setClubEdit(null)}>
+            Cancel
+          </Button>
+        </form>
+      )}
+
       {problems.length > 0 && (
         <p className="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">{problems.join(' ')}</p>
       )}
@@ -199,8 +270,8 @@ function TeamCard({
       ) : (
         <ul className="flex flex-col divide-y rounded-lg border">
           {team.players.map((p) => (
-            <li key={p.id} className="flex items-center justify-between gap-2 px-3 py-2">
-              <div className="flex min-w-0 items-center gap-2">
+            <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+              <div className="flex min-w-0 flex-1 items-center gap-2">
                 <span className="truncate text-sm font-medium">{p.name}</span>
                 {team.captainPlayerId === p.id && (
                   <Badge variant="secondary" className="gap-1">
@@ -209,6 +280,11 @@ function TeamCard({
                   </Badge>
                 )}
                 {p.rating ? <span className="text-xs text-muted-foreground">({p.rating})</span> : null}
+                {p.email ? (
+                  <span className="truncate text-xs text-muted-foreground">{p.email}</span>
+                ) : (
+                  <Badge variant="destructive">No email</Badge>
+                )}
               </div>
               <div className="flex items-center gap-1">
                 <Badge variant={p.role === 'regular' ? 'default' : 'outline'}>
@@ -221,6 +297,12 @@ function TeamCard({
                     <MoreVerticalIcon />
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-48">
+                    <DropdownMenuItem
+                      onClick={() => setEditing({ id: p.id, email: p.email ?? '' })}
+                    >
+                      <MailIcon />
+                      {p.email ? 'Change email' : 'Add email'}
+                    </DropdownMenuItem>
                     <DropdownMenuItem
                       onClick={() =>
                         run(() => setTeamCaptainAction(team.id, team.captainPlayerId === p.id ? null : p.id))
@@ -244,18 +326,49 @@ function TeamCard({
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
+              {editing?.id === p.id && (
+                <div className="flex w-full items-center gap-2">
+                  <Input
+                    type="email"
+                    autoFocus
+                    aria-label={`Email for ${p.name}`}
+                    placeholder="Email"
+                    value={editing.email}
+                    onChange={(e) => setEditing({ id: p.id, email: e.currentTarget.value })}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') saveEmail();
+                      if (e.key === 'Escape') setEditing(null);
+                    }}
+                  />
+                  <Button size="sm" onClick={saveEmail} disabled={busy || !editing.email.trim()}>
+                    Save
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>
+                    Cancel
+                  </Button>
+                </div>
+              )}
             </li>
           ))}
         </ul>
       )}
 
-      <div className="grid gap-2 sm:grid-cols-[2fr_1fr_auto]">
+      <div className="grid gap-2 sm:grid-cols-[1fr_1fr_80px_auto]">
         <Input
           aria-label="Player name"
           placeholder={rosterFull ? 'Roster full' : 'Player name'}
           value={playerName}
           disabled={rosterFull}
           onChange={(e) => setPlayerName(e.currentTarget.value)}
+          onKeyDown={(e) => e.key === 'Enter' && addPlayer()}
+        />
+        <Input
+          aria-label="Player email"
+          type="email"
+          placeholder="Email"
+          value={playerEmail}
+          disabled={rosterFull}
+          onChange={(e) => setPlayerEmail(e.currentTarget.value)}
           onKeyDown={(e) => e.key === 'Enter' && addPlayer()}
         />
         <Input
@@ -269,7 +382,7 @@ function TeamCard({
           onChange={(e) => setPlayerRating(e.currentTarget.value)}
           onKeyDown={(e) => e.key === 'Enter' && addPlayer()}
         />
-        <Button onClick={addPlayer} disabled={busy || rosterFull || !playerName.trim()}>
+        <Button onClick={addPlayer} disabled={busy || rosterFull || !playerName.trim() || !playerEmail.trim()}>
           {busy ? <Loader2Icon className="animate-spin" /> : <PlusIcon />}
           Add
         </Button>
@@ -283,6 +396,8 @@ export function TeamManagementClient({ tournamentId, tournamentSlug, initialTeam
   const [teams, setTeams] = useState<TeamItem[]>(initialTeams);
   const [newName, setNewName] = useState('');
   const [newFlag, setNewFlag] = useState<string | null>(null);
+  const [newInstitute, setNewInstitute] = useState('');
+  const [newClub, setNewClub] = useState('');
   const [adding, setAdding] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [, startTransition] = useTransition();
@@ -298,7 +413,9 @@ export function TeamManagementClient({ tournamentId, tournamentSlug, initialTeam
     if (!name) return;
     setAdding(true);
     try {
-      await createTeamAction({ tournamentId, name, flag: newFlag });
+      await createTeamAction({ tournamentId, name, flag: newFlag, institute: newInstitute, club: newClub });
+      setNewInstitute('');
+      setNewClub('');
       setNewName('');
       setNewFlag(null);
       notify({ title: 'Team added', message: newFlag ? `${newFlag} ${name}` : name, color: 'green' });
@@ -315,7 +432,7 @@ export function TeamManagementClient({ tournamentId, tournamentSlug, initialTeam
       teams.map((t) => ({
         id: t.id,
         name: t.name,
-        players: t.players.map((p) => ({ name: p.name, team_role: p.role })),
+        players: t.players.map((p) => ({ name: p.name, team_role: p.role, id: p.id, hasEmail: !!p.email })),
       })),
     [teams]
   );
@@ -337,13 +454,41 @@ export function TeamManagementClient({ tournamentId, tournamentSlug, initialTeam
               Each team fields 4 regular players and may register up to 2 substitutes.
             </p>
           </div>
-          <Button variant="outline" onClick={() => setImportOpen(true)}>
-            <UploadIcon />
-            Import teams
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setImportOpen(true)}>
+              <UploadIcon />
+              Import teams
+            </Button>
+          </div>
         </div>
         <div className="flex gap-2">
           <TeamFlagPicker value={newFlag} onChange={setNewFlag} label={newFlag ? undefined : 'Flag'} />
+          <datalist id="institute-names">
+            {Array.from(new Set(teams.flatMap((t) => (t.institute ? [t.institute] : [])))).map((n) => (
+              <option key={n} value={n} />
+            ))}
+          </datalist>
+          <datalist id="club-names">
+            {Array.from(new Set(teams.flatMap((t) => (t.club ? [t.club] : [])))).map((n) => (
+              <option key={n} value={n} />
+            ))}
+          </datalist>
+          <Input
+            list="institute-names"
+            aria-label="New team institute"
+            placeholder="Institute name"
+            className="sm:max-w-44"
+            value={newInstitute}
+            onChange={(e) => setNewInstitute(e.currentTarget.value)}
+          />
+          <Input
+            list="club-names"
+            aria-label="New team club"
+            placeholder="Club name"
+            className="sm:max-w-44"
+            value={newClub}
+            onChange={(e) => setNewClub(e.currentTarget.value)}
+          />
           <Input
             aria-label="Team name"
             placeholder="Team name"

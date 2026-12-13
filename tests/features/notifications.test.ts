@@ -1258,7 +1258,7 @@ describe('Notification server actions', () => {
     });
     mockCreateClient.mockResolvedValue(mockSbDraft);
 
-    await expect(publishRoundAction('r-1')).resolves.toEqual({ success: true });
+    await expect(publishRoundAction('r-1')).resolves.toMatchObject({ success: true });
     expect(vi.mocked(notifyRoundPairings)).toHaveBeenCalledTimes(1);
     expect(vi.mocked(notifyRoundPairings)).toHaveBeenCalledWith('t-1', 1);
 
@@ -1269,7 +1269,7 @@ describe('Notification server actions', () => {
     });
     mockCreateClient.mockResolvedValue(mockSbPublished);
 
-    await expect(publishRoundAction('r-2')).resolves.toEqual({ success: true });
+    await expect(publishRoundAction('r-2')).resolves.toMatchObject({ success: true });
     expect(vi.mocked(notifyRoundPairings)).not.toHaveBeenCalled();
   });
 

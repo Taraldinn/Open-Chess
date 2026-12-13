@@ -4,6 +4,8 @@ import { verifyUserIsTournamentAdmin } from '@/lib/actions/authGuards';
 import { createClient } from '@/lib/supabase/server';
 import { TournamentManageHeader } from '@/components/tournament/TournamentManageHeader';
 import { TeamRegistrationRequestsCard } from '@/components/teams/TeamRegistrationRequestsCard';
+import { loadClubs } from '@/lib/teams/clubs';
+import { loadPlayerEmails } from '@/lib/participantContacts';
 import { TeamManagementClient, type TeamItem } from './TeamManagementClient';
 
 interface Props {
@@ -21,7 +23,9 @@ export default async function ManageTeamsPage({ params }: Props) {
   if (!tournament) notFound();
 
   const supabase = (await createClient()) as any;
-  const [{ data: teams }, { data: invites }] = await Promise.all([
+  const [emails, clubs, { data: teams }, { data: invites }] = await Promise.all([
+    loadPlayerEmails(supabase, tournament.id),
+    loadClubs(supabase, tournament.id),
     supabase.from('teams').select('*').eq('tournament_id', tournament.id).order('seed', { ascending: true }),
     supabase
       .from('team_captain_invites')
@@ -39,12 +43,14 @@ export default async function ManageTeamsPage({ params }: Props) {
     name: t.name,
     flag: teamFlags[t.id] ?? null,
     seed: t.seed,
+    institute: clubs.get(t.club_id)?.institute ?? null,
+    club: clubs.get(t.club_id)?.club ?? null,
     status: t.status,
     captainPlayerId: t.captain_player_id,
     inviteToken: inviteByTeam.get(t.id) ?? null,
     players: players
       .filter((p) => p.team_id === t.id)
-      .map((p) => ({ id: p.id, name: p.name, rating: p.rating, role: p.team_role })),
+      .map((p) => ({ id: p.id, name: p.name, rating: p.rating, role: p.team_role, email: emails.get(p.id) ?? null })),
   }));
 
   return (

@@ -6,6 +6,7 @@ import {
   ArrowRightIcon,
   CheckIcon,
   Loader2Icon,
+  MailIcon,
   RefreshCwIcon,
   RotateCcwIcon,
   SlidersHorizontalIcon,
@@ -13,7 +14,7 @@ import {
 } from 'lucide-react';
 import { AnimatedCircularProgressBar } from '@/components/ui/animated-circular-progress-bar';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import {
   Dialog,
@@ -34,13 +35,19 @@ import {
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { notify } from '@/lib/notify';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { ChevronLeftIcon, ChevronRightIcon } from 'lucide-react';
 import { PairingBoard, BoardGameItem } from '@/components/chess/PairingBoard';
+import { TeamMatchCard, groupTeamMatches } from '@/components/chess/TeamMatchCard';
+import { RoundSteps, roundStage } from '@/components/chess/RoundSteps';
 import {
   setGameResultAction,
   flipBoardColorsAction,
   resolvePlayerResultReportAction,
   generateNextRoundAction,
   publishRoundAction,
+  sendRoundEmailsAction,
+  setAutoRoundEmailsAction,
   undoDrawAction,
   redoDrawAction,
 } from '@/lib/actions/rounds';
@@ -57,6 +64,30 @@ interface RoundItem {
 interface Props {
   tournament: any;
   initialRounds: RoundItem[];
+  /** Team tournaments only: player id -> team id, and team id -> name. */
+  playerTeam?: Record<string, string>;
+  teamNames?: Record<string, string>;
+  /** draw: pairings and draw controls; results: result entry and advancing. */
+  view?: 'all' | 'draw' | 'results';
+  /** Pin the page to one round (hides the round tabs). */
+  roundNumber?: number;
+}
+
+type EmailSummary = { sent: number; failed: number; skippedNoEmail: number; error?: string } | null | undefined;
+
+function notifyEmail(summary: EmailSummary) {
+  if (!summary) return;
+  const parts = [
+    `${summary.sent} sent`,
+    summary.failed ? `${summary.failed} failed` : null,
+    summary.skippedNoEmail ? `${summary.skippedNoEmail} without an email` : null,
+    summary.error ?? null,
+  ].filter(Boolean);
+  notify({
+    title: 'Emails',
+    message: parts.join(', '),
+    color: summary.error || summary.failed ? 'red' : 'green',
+  });
 }
 
 const PAIRING_METHODS = [
@@ -67,21 +98,39 @@ const PAIRING_METHODS = [
   { value: 'knockout', label: 'Knockout (Bracket Elimination)' },
 ];
 
-export function RoundsManagementClient({ tournament, initialRounds }: Props) {
+export function RoundsManagementClient({
+  tournament,
+  initialRounds,
+  playerTeam,
+  teamNames,
+  view = 'all',
+  roundNumber,
+}: Props) {
+  const showDraw = view !== 'results';
+  const showResults = view !== 'draw';
+  const manageBase = `/t/${tournament.slug}/manage`;
   const router = useRouter();
   const [rounds, setRounds] = useState<RoundItem[]>(initialRounds);
   const [currentTournamentRound, setCurrentTournamentRound] = useState<number>(
     tournament.current_round || (initialRounds.length > 0 ? initialRounds[initialRounds.length - 1].number : 1)
   );
   const [activeRoundNumber, setActiveRoundNumber] = useState<string>(
-    String(currentTournamentRound || 1)
+    String(roundNumber ?? (currentTournamentRound || 1))
   );
+  useEffect(() => {
+    if (roundNumber) setActiveRoundNumber(String(roundNumber));
+  }, [roundNumber]);
   const [loadingAction, setLoadingAction] = useState(false);
+  const [autoEmail, setAutoEmail] = useState<boolean>(tournament.settings?.autoRoundEmails !== false);
+  const [sendingEmail, setSendingEmail] = useState(false);
 
   // Round-wise pairing method state
+  const isTeam = tournament.format === 'team_swiss';
   const roundMethodsFromSettings = tournament.settings?.roundPairingMethods || {};
   const [selectedPairingMethod, setSelectedPairingMethod] = useState<string>(
-    roundMethodsFromSettings[activeRoundNumber] ||
+    isTeam
+      ? 'team_swiss'
+      : roundMethodsFromSettings[activeRoundNumber] ||
       rounds.find((r) => String(r.number) === activeRoundNumber)?.pairing_method ||
       tournament.format ||
       'swiss_dutch'
@@ -108,6 +157,10 @@ export function RoundsManagementClient({ tournament, initialRounds }: Props) {
   }, [tournament.current_round]);
 
   useEffect(() => {
+    if (isTeam) {
+      setSelectedPairingMethod('team_swiss');
+      return;
+    }
     const methodForRound =
       tournament.settings?.roundPairingMethods?.[activeRoundNumber] ||
       rounds.find((r) => String(r.number) === activeRoundNumber)?.pairing_method ||
@@ -211,7 +264,7 @@ export function RoundsManagementClient({ tournament, initialRounds }: Props) {
     if (!activeRound) return;
     setLoadingAction(true);
     try {
-      await publishRoundAction(activeRound.id);
+      const published = await publishRoundAction(activeRound.id);
       setRounds((prev) =>
         prev.map((r) => (r.id === activeRound.id ? { ...r, status: 'published' } : r))
       );
@@ -220,10 +273,34 @@ export function RoundsManagementClient({ tournament, initialRounds }: Props) {
         message: `Round ${activeRound.number} is now visible to the public.`,
         color: 'green',
       });
+      notifyEmail(published.email);
     } catch (err: any) {
       notify({ title: 'Error', message: err.message, color: 'red' });
     } finally {
       setLoadingAction(false);
+    }
+  };
+
+  const handleSendEmail = async (kind: 'draw' | 'results') => {
+    if (!activeRound) return;
+    if (!window.confirm(`Email the Round ${activeRound.number} ${kind} to all players with an email?`)) return;
+    setSendingEmail(true);
+    try {
+      notifyEmail(await sendRoundEmailsAction(tournament.id, activeRound.number, kind));
+    } catch (err: any) {
+      notify({ title: 'Error', message: err.message, color: 'red' });
+    } finally {
+      setSendingEmail(false);
+    }
+  };
+
+  const handleAutoEmail = async (enabled: boolean) => {
+    setAutoEmail(enabled);
+    try {
+      await setAutoRoundEmailsAction(tournament.id, enabled);
+    } catch (err: any) {
+      setAutoEmail(!enabled);
+      notify({ title: 'Error', message: err.message, color: 'red' });
     }
   };
 
@@ -234,7 +311,9 @@ export function RoundsManagementClient({ tournament, initialRounds }: Props) {
         pairingMethod: selectedPairingMethod,
       });
       if (res.success) {
+        notifyEmail(res.email);
         if (res.finished) {
+          setIsFinished(true);
           notify({
             title: 'Tournament Finished!',
             message: 'All scheduled rounds are complete. Final standings calculated.',
@@ -248,6 +327,10 @@ export function RoundsManagementClient({ tournament, initialRounds }: Props) {
           });
           setCurrentTournamentRound(res.roundNumber);
           setActiveRoundNumber(String(res.roundNumber));
+          if (roundNumber) {
+            router.push(`${manageBase}/rounds/${res.roundNumber}/draw`);
+            return;
+          }
         }
         router.refresh();
       }
@@ -279,10 +362,14 @@ export function RoundsManagementClient({ tournament, initialRounds }: Props) {
 
         if (res.newCurrentRound === 0) {
           // Reverted to pre-start: redirect to players page
-          router.push(`/t/${tournament.slug}/manage/players`);
+          router.push(`${manageBase}/${isTeam ? 'teams' : 'players'}`);
         } else {
           setCurrentTournamentRound(res.newCurrentRound);
           setActiveRoundNumber(String(res.newCurrentRound));
+          if (roundNumber) {
+            router.push(`${manageBase}/rounds/${res.newCurrentRound}/results`);
+            return;
+          }
           router.refresh();
         }
       }
@@ -341,31 +428,59 @@ export function RoundsManagementClient({ tournament, initialRounds }: Props) {
       : 0;
 
   const isCurrentActiveRound = activeRound?.number === currentTournamentRound;
+  // Undo/redo only while the round is still in play.
+  const drawLocked =
+    tournament.status === 'finished' ||
+    activeRound?.status === 'completed' ||
+    (!!activeRound && activeRound.games.length > 0 && activeRound.games.every((g) => g.result !== 'unplayed'));
   const allCurrentGamesFinished =
     totalGamesInActiveRound > 0 && completedGamesInActiveRound === totalGamesInActiveRound;
   const isFinalRound = currentTournamentRound >= tournament.total_rounds;
+  const [isFinished, setIsFinished] = useState(tournament.status === 'finished');
 
   return (
     <div className="flex flex-col gap-5">
       {/* Top Header & Global Actions */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold tracking-tight">Round management</h2>
+          <h2 className="text-xl font-bold tracking-tight">
+            {view === 'draw'
+              ? `Draw for Round ${activeRoundNumber}`
+              : view === 'results'
+                ? `Enter results for Round ${activeRoundNumber}`
+                : 'Round management'}
+          </h2>
           <p className="text-sm text-muted-foreground">
-            Manage pairings, switch round pairing methods, undo/redo draws, and enter game results.
+            {view === 'draw'
+              ? 'Check the pairings, then release the draw. Redo or undo it while no round is complete.'
+              : view === 'results'
+                ? 'Enter every board. When the round is complete, advance to the next round.'
+                : 'Manage pairings, undo/redo draws, and enter game results.'}
           </p>
         </div>
 
         <div className="flex flex-wrap gap-2">
-          {activeRound?.status === 'draft' && (
+          {view === 'results' && (
+            <Link href={`${manageBase}/rounds/${activeRoundNumber}/draw`} className={buttonVariants({ variant: 'outline' })}>
+              <ChevronLeftIcon className="size-4" /> Draw
+            </Link>
+          )}
+          {showDraw && activeRound?.status === 'draft' && (
             <Button variant="outline" onClick={handlePublishRound} disabled={loadingAction}>
               {loadingAction && <Loader2Icon className="animate-spin" />}
               Publish round {activeRound.number}
             </Button>
           )}
 
+          {activeRound && activeRound.status !== 'draft' && view !== 'all' && (
+            <Button variant="outline" onClick={() => handleSendEmail(view)} disabled={sendingEmail}>
+              {sendingEmail ? <Loader2Icon className="animate-spin" /> : <MailIcon className="size-4" />}
+              Email {view === 'draw' ? 'draw' : 'results'}
+            </Button>
+          )}
+
           {/* Draw Redo Button */}
-          {isCurrentActiveRound && activeRound && (
+          {showDraw && isCurrentActiveRound && activeRound && !drawLocked && !isFinished && (
             <Button
               variant="outline"
               onClick={() => {
@@ -385,7 +500,7 @@ export function RoundsManagementClient({ tournament, initialRounds }: Props) {
           )}
 
           {/* Draw Undo Button */}
-          {isCurrentActiveRound && activeRound && (
+          {showDraw && isCurrentActiveRound && activeRound && !drawLocked && !isFinished && (
             <Button
               variant="outline"
               onClick={() => setConfirmUndoOpen(true)}
@@ -399,7 +514,17 @@ export function RoundsManagementClient({ tournament, initialRounds }: Props) {
           )}
 
           {/* Generate Next Round Button */}
-          {isCurrentActiveRound && (
+          {view === 'draw' && activeRound && (
+            <Link href={`${manageBase}/rounds/${activeRoundNumber}/results`} className={buttonVariants({ variant: 'default' })}>
+              Enter results <ChevronRightIcon className="size-4" />
+            </Link>
+          )}
+          {showResults && isFinished && (
+            <Badge className="h-9 gap-1.5 px-3 text-sm">
+              <TrophyIcon className="size-4" /> Tournament finished
+            </Badge>
+          )}
+          {showResults && isCurrentActiveRound && !isFinished && (
             <Button
               disabled={!allCurrentGamesFinished || loadingAction}
               onClick={handleGenerateNextRound}
@@ -412,7 +537,18 @@ export function RoundsManagementClient({ tournament, initialRounds }: Props) {
         </div>
       </div>
 
+      <label className="flex w-fit items-center gap-2 text-sm text-muted-foreground">
+        <input
+          type="checkbox"
+          className="size-4 accent-primary"
+          checked={autoEmail}
+          onChange={(e) => handleAutoEmail(e.currentTarget.checked)}
+        />
+        Email players automatically: the draw when published, results and standings when a round completes
+      </label>
+
       {/* Round Tabs */}
+      {!roundNumber && (
       <div className="overflow-x-auto">
         <Tabs
           value={activeRoundNumber}
@@ -448,6 +584,7 @@ export function RoundsManagementClient({ tournament, initialRounds }: Props) {
           </TabsList>
         </Tabs>
       </div>
+      )}
 
       {/* Active Round Controls & Progress Card */}
       {activeRound && (
@@ -464,7 +601,7 @@ export function RoundsManagementClient({ tournament, initialRounds }: Props) {
             </div>
 
             {/* Round-Wise Pairing Method Changing Control */}
-            {isCurrentActiveRound && (
+            {isCurrentActiveRound && !isTeam && (
               <div className="flex flex-wrap items-center gap-2">
                 <span className="flex items-center gap-1 text-xs text-muted-foreground font-medium">
                   <SlidersHorizontalIcon className="size-3.5" />
@@ -501,6 +638,7 @@ export function RoundsManagementClient({ tournament, initialRounds }: Props) {
             )}
           </div>
 
+          {showResults && (
           <div className="flex items-center gap-3">
             <AnimatedCircularProgressBar
               max={100}
@@ -520,20 +658,64 @@ export function RoundsManagementClient({ tournament, initialRounds }: Props) {
               <Progress value={progressPercent} />
             </div>
           </div>
+          )}
         </Card>
+      )}
+
+      {activeRound && activeRound.games.length > 0 && (
+        <RoundSteps
+          stage={roundStage(
+            activeRound.status,
+            activeRound.games.filter((g) => g.result !== 'unplayed').length,
+            activeRound.games.length
+          )}
+        />
       )}
 
       {/* Boards / Pairings List */}
       {!activeRound || activeRound.games.length === 0 ? (
         <Card className="p-8 text-center text-sm text-muted-foreground">
           No pairings generated for this round yet.
+          {roundNumber && (
+            <>
+              {' '}
+              <Link href={`${manageBase}/rounds/${roundNumber}/availability`} className="font-medium text-primary underline">
+                Set availability and generate the draw
+              </Link>
+            </>
+          )}
         </Card>
       ) : (
+        isTeam && playerTeam ? (
+          <div className="flex flex-col gap-2">
+            <div className="hidden grid-cols-[2rem_1fr_auto_1fr_9rem_1.5rem] gap-3 px-4 text-xs font-medium uppercase tracking-wide text-muted-foreground sm:grid">
+              <span>#</span>
+              <span className="text-right">Team</span>
+              <span className="min-w-16 text-center">Score</span>
+              <span>Team</span>
+              <span className="text-right">Status</span>
+              <span />
+            </div>
+            {groupTeamMatches(activeRound.games, (id) => playerTeam[id]).map((match, i) => (
+              <TeamMatchCard
+                key={match.key}
+                index={i + 1}
+                match={match}
+                teamName={(id) => teamNames?.[id] ?? 'Unknown team'}
+                disabled={loadingAction}
+                readOnly={view === 'draw'}
+                onSetResult={handleSetResult}
+                onFlipColors={handleFlipColors}
+              />
+            ))}
+          </div>
+        ) : (
         <div className="flex flex-col gap-3">
           {activeRound.games.map((game) => (
             <PairingBoard
               key={game.id}
               game={game}
+              disabled={view === 'draw' || loadingAction}
               onSetResult={handleSetResult}
               onFlipColors={handleFlipColors}
               pendingReport={pendingReports[game.id]}
@@ -541,6 +723,7 @@ export function RoundsManagementClient({ tournament, initialRounds }: Props) {
             />
           ))}
         </div>
+        )
       )}
 
       {/* Confirmation Dialog: Undo Draw */}

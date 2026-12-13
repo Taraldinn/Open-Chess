@@ -9,6 +9,7 @@ import {
   testEmailSchema,
   type ParticipantEmailInput,
 } from '@/lib/validations/notifications';
+import { logEmail } from '@/lib/email/log';
 import { assertTournamentAdmin } from './authGuards';
 
 export interface EmailParticipant {
@@ -129,6 +130,12 @@ export async function sendParticipantEmailAction(
   const batch = await sendEmailBatch(
     addresses.map((to) => ({ to, ...built, ...(v.replyTo ? { replyTo: v.replyTo } : {}) }))
   );
+  await logEmail(supabase, tournamentId, {
+    subject: v.subject,
+    sent: batch.sent,
+    failed: batch.failed.length,
+    skipped: skippedNoEmail,
+  });
   return { sent: batch.sent, failed: batch.failed, skippedNoEmail, smtpConfigured: true };
 }
 

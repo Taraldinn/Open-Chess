@@ -16,6 +16,7 @@ import { notFound } from 'next/navigation';
 import { getTournamentBySlugAction } from '@/lib/actions/tournaments';
 import { verifyUserIsTournamentAdmin } from '@/lib/actions/authGuards';
 import { isPublicHomepageEnabled } from '@/lib/tournament-settings';
+import { publicFeatures } from '@/lib/publicFeatures';
 import { computeStandingsEngine } from '@/lib/tiebreaks/engine';
 import { PublicHomepageUnavailable } from '@/components/chess/PublicHomepageUnavailable';
 import type { PastGame, PlayerInfo } from '@/lib/formats';
@@ -30,7 +31,9 @@ export default async function PlayerProfilePage({ params }: Props) {
 
   if (!tournament) notFound();
 
-  if (!isPublicHomepageEnabled(tournament) && !(await verifyUserIsTournamentAdmin(slug))) {
+  const isAdmin = await verifyUserIsTournamentAdmin(slug);
+  const shown = publicFeatures(tournament.settings);
+  if (!isAdmin && (!isPublicHomepageEnabled(tournament) || !shown.participants || !shown.draws || !shown.results)) {
     return <PublicHomepageUnavailable />;
   }
 
@@ -43,7 +46,7 @@ export default async function PlayerProfilePage({ params }: Props) {
   }
 
   const allGames: PastGame[] = [];
-  for (const r of tournament.rounds || []) {
+  for (const r of (tournament.rounds || []).filter((r: any) => r.status !== 'draft')) {
     for (const g of r.games || []) {
       allGames.push({
         id: g.id,

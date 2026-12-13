@@ -4,6 +4,7 @@ import { ArrowLeftIcon, MonitorIcon } from 'lucide-react';
 import { getTournamentBySlugAction } from '@/lib/actions/tournaments';
 import { verifyUserIsTournamentAdmin } from '@/lib/actions/authGuards';
 import { isPublicHomepageEnabled } from '@/lib/tournament-settings';
+import { publicFeatures } from '@/lib/publicFeatures';
 import { computeStandingsEngine } from '@/lib/tiebreaks/engine';
 import { PublicHomepageUnavailable } from '@/components/chess/PublicHomepageUnavailable';
 import { RealtimeListener } from '@/components/chess/RealtimeListener';
@@ -47,7 +48,9 @@ export default async function TournamentDisplayPage({
   const tournament = await getTournamentBySlugAction(slug);
   if (!tournament) notFound();
 
-  if (!isPublicHomepageEnabled(tournament) && !(await verifyUserIsTournamentAdmin(slug))) {
+  const isAdmin = await verifyUserIsTournamentAdmin(slug);
+  const shown = publicFeatures(tournament.settings);
+  if (!isAdmin && (!isPublicHomepageEnabled(tournament) || !shown.draws || !shown.results || !shown.standings)) {
     return <PublicHomepageUnavailable />;
   }
 

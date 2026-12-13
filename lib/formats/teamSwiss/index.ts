@@ -112,6 +112,18 @@ function buildTeamPastGames(
       { teamA: string; teamB: string | null; ptsA: number; ptsB: number; board1WhiteTeam: string }
     >();
 
+    // Teams that have a real opponent this round: their empty boards belong to that match.
+    const opposed = new Set<string>();
+    for (const g of rGames) {
+      const w = g.whiteId ? playerTeam.get(g.whiteId) : undefined;
+      const b = g.blackId ? playerTeam.get(g.blackId) : undefined;
+      if (w && b && w !== b) {
+        opposed.add(w);
+        opposed.add(b);
+      }
+    }
+    const walkovers: string[] = [];
+
     for (const g of rGames) {
       if (g.result === 'unplayed') continue;
       const tW = g.whiteId ? playerTeam.get(g.whiteId) : undefined;
@@ -122,6 +134,10 @@ function buildTeamPastGames(
       if (g.result === 'bye' || !g.blackId || !tB) {
         const byeTeam = tW || tB;
         if (!byeTeam) continue;
+        if (opposed.has(byeTeam)) {
+          walkovers.push(byeTeam);
+          continue;
+        }
         const key = `bye-${byeTeam}`;
         if (!matchMap.has(key)) {
           matchMap.set(key, {
@@ -169,6 +185,15 @@ function buildTeamPastGames(
         entry.ptsA += bPts;
         entry.ptsB += wPts;
       }
+    }
+
+    for (const team of walkovers) {
+      const pts = settings.byePoints ?? 1;
+      const match = Array.from(matchMap.values()).find((m) => m.teamB && (m.teamA === team || m.teamB === team));
+      // No board of that match is decided yet: count the point, leave the match open.
+      if (!match) gameScores.set(team, (gameScores.get(team) ?? 0) + pts);
+      else if (match.teamA === team) match.ptsA += pts;
+      else match.ptsB += pts;
     }
 
     let matchBoard = 1;

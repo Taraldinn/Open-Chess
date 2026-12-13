@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { SearchIcon } from 'lucide-react';
-import type { StandingRow } from '@/lib/formats/types';
+import type { PastGame, StandingRow } from '@/lib/formats/types';
 import type { TieBreakType } from '@/types/database';
 import { Input } from '@/components/ui/input';
 import {
@@ -15,11 +15,36 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { ColorChip } from './ColorChip';
+import { ResultChip, type Outcome } from './ResultChip';
 
 interface StandingsTableProps {
   standings: StandingRow[];
   tournamentSlug: string;
   tieBreaks?: TieBreakType[];
+  /** Used to show each round as won, drawn or lost. */
+  games?: PastGame[];
+}
+
+function outcomeFor(game: PastGame, playerId: string): Outcome | null {
+  const isWhite = game.whiteId === playerId;
+  switch (game.result) {
+    case 'white_win':
+    case 'black_forfeit_win':
+      return isWhite ? 'won' : 'lost';
+    case 'black_win':
+    case 'white_forfeit_win':
+      return isWhite ? 'lost' : 'won';
+    case 'draw':
+      return 'draw';
+    case 'double_forfeit':
+      return 'lost';
+    case 'bye':
+    case 'half_point_bye':
+    case 'zero_point_bye':
+      return 'bye';
+    default:
+      return null;
+  }
 }
 
 const TIEBREAK_META: Record<TieBreakType, { label: string; decimals: number }> = {
@@ -49,13 +74,14 @@ function RankCell({ rank }: { rank: number }) {
   return <span className="font-semibold tabular-nums text-muted-foreground">#{rank}</span>;
 }
 
-export function StandingsTable({ standings, tournamentSlug, tieBreaks }: StandingsTableProps) {
+export function StandingsTable({ standings, tournamentSlug, tieBreaks, games = [] }: StandingsTableProps) {
   const [searchQuery, setSearchQuery] = useState('');
 
   if (standings.length === 0) {
     return <p className="p-4 text-sm text-muted-foreground">No standings data available yet.</p>;
   }
 
+  const nameOf = new Map(standings.map((row) => [row.playerId, row.playerName]));
   const q = searchQuery.trim().toLowerCase();
   const filteredStandings = q
     ? standings.filter(
@@ -65,8 +91,10 @@ export function StandingsTable({ standings, tournamentSlug, tieBreaks }: Standin
       )
     : standings;
 
-  const activeTieBreaks: TieBreakType[] =
-    tieBreaks && tieBreaks.length > 0 ? tieBreaks : ['buchholz', 'sonneborn_berger'];
+  // "Won" already has its own column.
+  const activeTieBreaks = (
+    tieBreaks && tieBreaks.length > 0 ? tieBreaks : (['buchholz', 'sonneborn_berger'] as TieBreakType[])
+  ).filter((tb) => tb !== 'wins');
 
   return (
     <div className="flex flex-col">
@@ -92,7 +120,10 @@ export function StandingsTable({ standings, tournamentSlug, tieBreaks }: Standin
               <TableHead>Player</TableHead>
               <TableHead className="tabular-nums">Rating</TableHead>
               <TableHead className="tabular-nums">Score</TableHead>
-              <TableHead className="tabular-nums">W-D-L</TableHead>
+              {games.length > 0 && <TableHead>Round by round</TableHead>}
+              <TableHead>Won</TableHead>
+              <TableHead>Drawn</TableHead>
+              <TableHead>Lost</TableHead>
               {activeTieBreaks.map((tb) => (
                 <TableHead key={tb} className="tabular-nums">
                   {TIEBREAK_META[tb]?.label ?? tb}
@@ -129,9 +160,25 @@ export function StandingsTable({ standings, tournamentSlug, tieBreaks }: Standin
                 )}
               </TableCell>
               <TableCell className="font-bold tabular-nums">{row.score}</TableCell>
-              <TableCell className="tabular-nums">
-                {row.wins}-{row.draws}-{row.losses}
-              </TableCell>
+              {games.length > 0 && (
+                <TableCell>
+                  <div className="flex gap-1">
+                    {games
+                      .filter((g) => g.whiteId === row.playerId || g.blackId === row.playerId)
+                      .sort((a, b) => a.roundNumber - b.roundNumber)
+                      .map((g) => {
+                        const outcome = outcomeFor(g, row.playerId);
+                        if (!outcome) return null;
+                        const opponent = g.whiteId === row.playerId ? g.blackId : g.whiteId;
+                        const vs = opponent ? ` vs ${nameOf.get(opponent) ?? 'opponent'}` : '';
+                        return <ResultChip key={g.id} outcome={outcome} title={`Round ${g.roundNumber}: ${outcome}${vs}`} />;
+                      })}
+                  </div>
+                </TableCell>
+              )}
+              <TableCell className="font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">{row.wins}</TableCell>
+              <TableCell className="tabular-nums">{row.draws}</TableCell>
+              <TableCell className="font-semibold tabular-nums text-rose-700 dark:text-rose-400">{row.losses}</TableCell>
               {activeTieBreaks.map((tb) => {
                 const val = row.tiebreaks?.[tb];
                 const decimals = TIEBREAK_META[tb]?.decimals ?? 1;

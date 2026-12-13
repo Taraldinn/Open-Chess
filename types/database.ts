@@ -124,6 +124,16 @@ export interface PushSubscriptionRow {
   created_at: string;
 }
 
+export interface LandingPage {
+  enabled: boolean;
+  /** Show only this content on the overview, without the automatic blocks. */
+  onlyContent?: boolean;
+  bannerUrl?: string | null;
+  /** Markdown. */
+  content?: string;
+  buttons?: { label: string; url: string }[];
+}
+
 export interface TournamentSettings {
   winPoints: number;
   drawPoints: number;
@@ -134,10 +144,22 @@ export interface TournamentSettings {
   accelerated?: boolean;
   registrationToken?: string;
   registrationOpen?: boolean;
+  /** Email players the draw on release and results after each round. Default on. */
+  autoRoundEmails?: boolean;
+  publicDraws?: boolean;
+  publicResults?: boolean;
+  publicStandings?: boolean;
+  publicParticipants?: boolean;
+  /** Organizer's schedule, shown on the public page. Dates and times are local to the venue. */
+  /** Organizer-written landing page shown at the top of the public page. */
+  landing?: LandingPage;
+  events?: { id: string; date: string; time: string; title: string }[];
   requireCheckIn?: boolean;
   allowSelfCheckIn?: boolean;
   roundPairingMethods?: Record<string, string>;
   checkedInPlayerIds?: string[];
+  /** Round number -> player ids who are away for that round. */
+  roundUnavailable?: Record<string, string[]>;
   pendingRegistrations?: any[];
   arbiterInviteToken?: string;
   coArbiters?: CoArbiterInfo[];

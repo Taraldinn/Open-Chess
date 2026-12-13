@@ -2,9 +2,12 @@
 
 import { createClient } from '@/lib/supabase/server';
 import { getFormatEngine, PairingContext, PastGame, PlayerInfo, TeamInfo } from '@/lib/formats';
+import { applyRoundAvailability } from '@/lib/availability';
 import type { GameResult, RoundStatus, TournamentStatus } from '@/types/database';
 import { assertTournamentAdmin } from './authGuards';
 import { notifyRoundPairings } from '@/lib/notifications/dispatch';
+import { sendRoundEmails, type RoundEmailSummary } from '@/lib/notifications/roundEmail';
+import type { RoundEmailKind } from '@/lib/email/round';
 
 export async function startTournamentAction(
   tournamentId: string,
@@ -23,6 +26,15 @@ export async function startTournamentAction(
   if (tErr || !tournament) throw new Error('Tournament not found');
   const t = tournament as any;
 
+  // Round 1 must be generated only once; a second draw would duplicate it.
+  const { count: existingRounds } = await supabase
+    .from('rounds')
+    .select('id', { count: 'exact', head: true })
+    .eq('tournament_id', tournamentId);
+  if ((existingRounds ?? 0) > 0) {
+    throw new Error('Round 1 already exists. Use the round controls to redo or undo the draw.');
+  }
+
   // Fetch active players
   const { data: players, error: pErr } = await supabase
     .from('players')
@@ -36,7 +48,7 @@ export async function startTournamentAction(
   }
 
   const checkedInIds = new Set<string>(t.settings?.checkedInPlayerIds || []);
-  const playerInfos: PlayerInfo[] = (players as any[]).map((p) => ({
+  let playerInfos: PlayerInfo[] = (players as any[]).map((p) => ({
     id: p.id,
     name: p.name,
     rating: p.rating,
@@ -63,6 +75,8 @@ export async function startTournamentAction(
 
   const method = options?.pairingMethod || t.settings?.roundPairingMethods?.['1'] || t.format;
   const engine = getFormatEngine(method);
+
+  playerInfos = applyRoundAvailability(playerInfos, t.settings, 1, method);
 
   const pairingCtx: PairingContext = {
     tournamentId: t.id,
@@ -150,6 +164,7 @@ export async function publishRoundAction(roundId: string) {
     .eq('id', roundId);
 
   if (error) throw new Error(error.message);
+  let email: RoundEmailSummary | null = null;
 
   if (round.status === 'draft') {
     try {
@@ -157,9 +172,10 @@ export async function publishRoundAction(roundId: string) {
     } catch (err) {
       console.warn(`Failed to send Round ${round.number} pairing notifications:`, err);
     }
+    email = await autoEmail(supabase, round.tournament_id, round.number, 'draw');
   }
 
-  return { success: true };
+  return { success: true, email };
 }
 
 export async function generateNextRoundAction(
@@ -181,12 +197,37 @@ export async function generateNextRoundAction(
 
   const nextRoundNumber = t.current_round + 1;
   if (nextRoundNumber > t.total_rounds) {
-    // Finish tournament
-    await supabase
+    // Finish tournament: the last round must be fully played first.
+    const { data: lastRound } = await supabase
+      .from('rounds')
+      .select('id, status')
+      .eq('tournament_id', tournamentId)
+      .eq('number', t.current_round)
+      .maybeSingle();
+    if (lastRound) {
+      const { count: open } = await supabase
+        .from('games')
+        .select('id', { count: 'exact', head: true })
+        .eq('round_id', (lastRound as any).id)
+        .eq('result', 'unplayed');
+      if ((open ?? 0) > 0) {
+        throw new Error(`Cannot finish: all results in Round ${t.current_round} must be entered first.`);
+      }
+      await supabase
+        .from('rounds')
+        .update({ status: 'completed' as RoundStatus } as any)
+        .eq('id', (lastRound as any).id);
+    }
+    const { error: finErr } = await supabase
       .from('tournaments')
       .update({ status: 'finished' as TournamentStatus } as any)
       .eq('id', tournamentId);
-    return { success: true, finished: true };
+    if (finErr) throw new Error(finErr.message);
+    const email =
+      lastRound && (lastRound as any).status !== 'completed'
+        ? await autoEmail(supabase, tournamentId, t.current_round, 'results', t.settings)
+        : null;
+    return { success: true, finished: true, email };
   }
 
   // Fetch all past games
@@ -208,12 +249,24 @@ export async function generateNextRoundAction(
     );
   }
 
+  const { data: previousRound } = await supabase
+    .from('rounds')
+    .select('status')
+    .eq('tournament_id', tournamentId)
+    .eq('number', t.current_round)
+    .maybeSingle();
+
   // Mark previous round as completed
   await supabase
     .from('rounds')
     .update({ status: 'completed' as RoundStatus } as any)
     .eq('tournament_id', tournamentId)
     .eq('number', t.current_round);
+
+  const resultsEmail =
+    previousRound && (previousRound as any).status !== 'completed'
+      ? await autoEmail(supabase, tournamentId, t.current_round, 'results', t.settings)
+      : null;
 
   // Fetch active players
   const { data: players, error: pErr } = await supabase
@@ -224,7 +277,7 @@ export async function generateNextRoundAction(
   if (pErr || !players) throw new Error('Failed to load players');
 
   const checkedInIds = new Set<string>(t.settings?.checkedInPlayerIds || []);
-  const playerInfos: PlayerInfo[] = (players as any[]).map((p: any) => ({
+  let playerInfos: PlayerInfo[] = (players as any[]).map((p: any) => ({
     id: p.id,
     name: p.name,
     rating: p.rating,
@@ -266,6 +319,8 @@ export async function generateNextRoundAction(
     t.format;
 
   const engine = getFormatEngine(method);
+  playerInfos = applyRoundAvailability(playerInfos, t.settings, nextRoundNumber, method);
+
   const pairingCtx: PairingContext = {
     tournamentId: t.id,
     roundNumber: nextRoundNumber,
@@ -333,10 +388,35 @@ export async function generateNextRoundAction(
 
   return {
     success: true,
+    email: resultsEmail,
     roundNumber: nextRoundNumber,
     pairingMethod: method,
     warnings: pairingResult.warnings,
   };
+}
+
+/** A draw can be undone or redone only while its round is still being played. */
+async function assertDrawEditable(supabase: any, t: any, round: any) {
+  if (t.status === 'finished') {
+    throw new Error('The tournament is finished. Its draws can no longer be changed.');
+  }
+  if (round?.status === 'completed') {
+    throw new Error(`Round ${round.number} is completed. Its draw can no longer be changed.`);
+  }
+  if (round?.id) {
+    const { count: open } = await supabase
+      .from('games')
+      .select('id', { count: 'exact', head: true })
+      .eq('round_id', round.id)
+      .eq('result', 'unplayed');
+    const { count: total } = await supabase
+      .from('games')
+      .select('id', { count: 'exact', head: true })
+      .eq('round_id', round.id);
+    if ((total ?? 0) > 0 && (open ?? 0) === 0) {
+      throw new Error(`All results in Round ${round.number} are entered. Its draw can no longer be changed.`);
+    }
+  }
 }
 
 export async function undoDrawAction(tournamentId: string) {
@@ -366,6 +446,8 @@ export async function undoDrawAction(tournamentId: string) {
     .eq('tournament_id', tournamentId)
     .eq('number', targetRoundNum)
     .single();
+
+  await assertDrawEditable(supabase, t, targetRound);
 
   if (targetRound) {
     // 1. Delete all games in current round
@@ -440,6 +522,8 @@ export async function redoDrawAction(
     throw new Error(`Round ${targetRoundNum} not found.`);
   }
 
+  await assertDrawEditable(supabase, t, round);
+
   // Fetch all past games from rounds prior to targetRoundNum
   const { data: rawGames } = await supabase
     .from('games')
@@ -458,7 +542,7 @@ export async function redoDrawAction(
   }
 
   const checkedInIds = new Set<string>(t.settings?.checkedInPlayerIds || []);
-  const playerInfos: PlayerInfo[] = (players as any[]).map((p: any) => ({
+  let playerInfos: PlayerInfo[] = (players as any[]).map((p: any) => ({
     id: p.id,
     name: p.name,
     rating: p.rating,
@@ -500,6 +584,8 @@ export async function redoDrawAction(
     t.format;
 
   const engine = getFormatEngine(method);
+  playerInfos = applyRoundAvailability(playerInfos, t.settings, targetRoundNum, method);
+
   const pairingCtx: PairingContext = {
     tournamentId: t.id,
     roundNumber: targetRoundNum,
@@ -561,6 +647,8 @@ export async function redoDrawAction(
     } catch (err) {
       console.warn(`Failed to send Round ${targetRoundNum} pairing notifications:`, err);
     }
+    // The released draw changed, so players get the new one.
+    await autoEmail(supabase, tournamentId, targetRoundNum, 'draw', currentSettings);
   }
 
   return {
@@ -757,4 +845,80 @@ export async function resolvePlayerResultReportAction(
   if (updErr) throw new Error(updErr.message);
 
   return { success: true, approvedResult: decision === 'approve' ? report?.result : null };
+}
+
+/** Saves who is away for a round. Draws made afterwards leave them out. */
+export async function setRoundAvailabilityAction(tournamentId: string, roundNumber: number, awayIds: string[]) {
+  const { tournament } = await assertTournamentAdmin(tournamentId);
+  const supabase = (await createClient()) as any;
+
+  if (!Number.isInteger(roundNumber) || roundNumber < 1) throw new Error('Invalid round number.');
+
+  const { data: round } = await supabase
+    .from('rounds')
+    .select('status')
+    .eq('tournament_id', tournamentId)
+    .eq('number', roundNumber)
+    .maybeSingle();
+  if ((round as any)?.status === 'completed') {
+    throw new Error(`Round ${roundNumber} is completed. Its availability can no longer be changed.`);
+  }
+
+  const settings = ((tournament as any).settings || {}) as any;
+  const { error } = await supabase
+    .from('tournaments')
+    .update({
+      settings: {
+        ...settings,
+        roundUnavailable: { ...(settings.roundUnavailable || {}), [String(roundNumber)]: awayIds },
+      },
+    } as any)
+    .eq('id', tournamentId);
+  if (error) throw new Error(error.message);
+  return { success: true };
+}
+
+/** Sends a round email unless the organizer switched automatic emails off. */
+async function autoEmail(
+  supabase: any,
+  tournamentId: string,
+  roundNumber: number,
+  kind: RoundEmailKind,
+  settings?: any
+): Promise<RoundEmailSummary | null> {
+  let current = settings;
+  if (current === undefined) {
+    const { data } = await supabase.from('tournaments').select('settings').eq('id', tournamentId).single();
+    current = data?.settings;
+  }
+  if (current?.autoRoundEmails === false) return null;
+  return sendRoundEmails(supabase, tournamentId, roundNumber, kind);
+}
+
+/** Manual send or resend from the round screen. */
+export async function sendRoundEmailsAction(tournamentId: string, roundNumber: number, kind: RoundEmailKind) {
+  await assertTournamentAdmin(tournamentId);
+  const supabase = (await createClient()) as any;
+  const { data: round, error } = await supabase
+    .from('rounds')
+    .select('status')
+    .eq('tournament_id', tournamentId)
+    .eq('number', roundNumber)
+    .single();
+  if (error || !round) throw new Error('Round not found');
+  if (round.status === 'draft') throw new Error('Publish the draw before emailing it.');
+  return sendRoundEmails(supabase, tournamentId, roundNumber, kind);
+}
+
+export async function setAutoRoundEmailsAction(tournamentId: string, enabled: boolean) {
+  await assertTournamentAdmin(tournamentId);
+  const supabase = (await createClient()) as any;
+  const { data, error } = await supabase.from('tournaments').select('settings').eq('id', tournamentId).single();
+  if (error) throw new Error(error.message);
+  const { error: upErr } = await supabase
+    .from('tournaments')
+    .update({ settings: { ...(data?.settings || {}), autoRoundEmails: enabled === true } } as any)
+    .eq('id', tournamentId);
+  if (upErr) throw new Error(upErr.message);
+  return { success: true };
 }

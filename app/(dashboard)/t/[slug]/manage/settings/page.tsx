@@ -1,32 +1,20 @@
+import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
+import { ChevronRightIcon } from 'lucide-react';
 import { getTournamentBySlugAction } from '@/lib/actions/tournaments';
 import { verifyUserIsTournamentAdmin } from '@/lib/actions/authGuards';
 import { TournamentManageHeader } from '@/components/tournament/TournamentManageHeader';
-import { createClient } from '@/lib/supabase/server';
-import { SettingsManagementClient } from './SettingsManagementClient';
-import { DeleteTournamentCard } from './DeleteTournamentCard';
+import { SECTIONS } from './sections';
 
 interface Props {
   params: Promise<{ slug: string }>;
 }
 
-export default async function ManageSettingsPage({ params }: Props) {
+export default async function ConfigurationPage({ params }: Props) {
   const { slug } = await params;
-  const isAuthorized = await verifyUserIsTournamentAdmin(slug);
-  if (!isAuthorized) {
-    redirect(`/t/${slug}?error=unauthorized`);
-  }
-
+  if (!(await verifyUserIsTournamentAdmin(slug))) redirect(`/t/${slug}?error=unauthorized`);
   const tournament = await getTournamentBySlugAction(slug);
-  if (!tournament) {
-    notFound();
-  }
-
-  const supabase = (await createClient()) as any;
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  const isOwner = Boolean(user && tournament.owner_id === user.id);
+  if (!tournament) notFound();
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6">
@@ -38,29 +26,26 @@ export default async function ManageSettingsPage({ params }: Props) {
         currentRound={tournament.current_round}
         totalRounds={tournament.total_rounds}
       />
-
-      <SettingsManagementClient
-        tournament={{
-          id: tournament.id,
-          slug: tournament.slug,
-          name: tournament.name,
-          description: tournament.description ?? null,
-          format: tournament.format,
-          visibility: tournament.visibility,
-          total_rounds: tournament.total_rounds,
-          current_round: tournament.current_round,
-          time_control: tournament.time_control ?? null,
-          venue: tournament.venue ?? null,
-          start_date: tournament.start_date ?? null,
-          settings: tournament.settings ?? {},
-        }}
-      />
-
-      {isOwner && (
-        <div className="pb-8">
-          <DeleteTournamentCard tournamentId={tournament.id} tournamentName={tournament.name} />
-        </div>
-      )}
+      <h2 className="mb-4 text-xl font-bold tracking-tight">Configuration</h2>
+      <ul className="grid gap-3 md:grid-cols-2">
+        {SECTIONS.map((s) => (
+          <li key={s.id}>
+            <Link
+              href={`/t/${slug}/manage/settings/${s.id}`}
+              className="flex h-full items-center gap-4 rounded-lg border bg-card p-4 hover:bg-muted/40"
+            >
+              <span className="text-xl" aria-hidden="true">
+                {s.icon}
+              </span>
+              <span className="flex-1">
+                <span className="block font-semibold">{s.title}</span>
+                <span className="block text-sm text-muted-foreground">{s.help}</span>
+              </span>
+              <ChevronRightIcon className="size-4 text-muted-foreground" />
+            </Link>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

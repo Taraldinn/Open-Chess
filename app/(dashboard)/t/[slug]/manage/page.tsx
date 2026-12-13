@@ -25,6 +25,28 @@ export default async function ManageOverviewPage({ params }: Props) {
   const draftRounds = rounds.filter((r) => r.status === 'draft').length;
 
   const base = `/t/${slug}/manage`;
+
+  // The one thing to do next, worked out from where the current round stands.
+  const current = (
+    (tournament.rounds ?? []) as Array<{ number: number; status: string; games?: { result: string }[] }>
+  ).find((r) => r.number === tournament.current_round);
+  const openBoards = current?.games?.filter((g) => g.result === 'unplayed').length ?? 0;
+  const n = tournament.current_round ?? 0;
+  const next =
+    tournament.status === 'finished'
+      ? { text: 'The tournament is finished. See the final standings', href: `${base}/standings` }
+      : !current
+        ? {
+            text: activePlayers < 2 ? `Add ${isTeam ? 'teams' : 'players'} to get started` : 'Check availability and draw Round 1',
+            href: activePlayers < 2 ? `${base}/${isTeam ? 'teams' : 'players'}` : `${base}/rounds/1/availability`,
+          }
+        : current.status === 'draft'
+          ? { text: `Check the Round ${n} draw and publish it`, href: `${base}/rounds/${n}/draw` }
+          : openBoards > 0
+            ? { text: `Enter results for Round ${n} (${openBoards} boards left)`, href: `${base}/rounds/${n}/results` }
+            : n < tournament.total_rounds
+              ? { text: `Check availability for Round ${n + 1}`, href: `${base}/rounds/${n + 1}/availability` }
+              : { text: 'Complete the tournament', href: `${base}/rounds/${n}/results` };
   const sections = [
     {
       href: `${base}/${isTeam ? 'teams' : 'players'}`,
@@ -66,6 +88,14 @@ export default async function ManageOverviewPage({ params }: Props) {
         currentRound={tournament.current_round}
         totalRounds={tournament.total_rounds}
       />
+
+      <Link
+        href={next.href}
+        className="mb-4 flex items-center justify-between gap-3 rounded-lg bg-primary px-4 py-3 font-medium text-primary-foreground hover:bg-primary/90"
+      >
+        <span>{next.text}</span>
+        <span aria-hidden>→</span>
+      </Link>
 
       <ul className="divide-y rounded-lg border">
         {sections.map(({ href, title, status }) => (

@@ -7,6 +7,9 @@ import { canAddToRoster, nextAvailableRole } from '@/lib/teams/roster';
 import { parseTeamImport, planTeamImport } from '@/lib/teams/import';
 import type { TeamRole } from '@/types/database';
 import { assertTournamentAdmin } from './authGuards';
+import { ensureClub } from '@/lib/teams/clubs';
+import { loadPlayerEmails, savePlayerEmails } from '@/lib/participantContacts';
+import { isDeliverableEmail } from '@/lib/email/recipients';
 import { generatePortalToken } from '@/lib/notifications/dispatch';
 
 type Supabase = any;
@@ -88,9 +91,11 @@ export async function createTeamAction(input: z.infer<typeof createTeamSchema>) 
     seed = (count ?? 0) + 1;
   }
 
+  const clubId = await ensureClub(supabase, validated.tournamentId, validated.institute, validated.club);
+
   const { data, error } = await supabase
     .from('teams')
-    .insert({ tournament_id: validated.tournamentId, name: validated.name, seed })
+    .insert({ tournament_id: validated.tournamentId, name: validated.name, seed, ...(clubId ? { club_id: clubId } : {}) })
     .select()
     .single();
 
@@ -213,6 +218,12 @@ export async function addTeamPlayerAction(input: z.infer<typeof addTeamPlayerSch
   if (error) throw new Error(error.message);
 
   if (data?.id) {
+    try {
+      await savePlayerEmails(supabase, team.tournament_id, [{ playerId: data.id, email: validated.email }]);
+    } catch (err) {
+      await supabase.from('players').delete().eq('id', data.id);
+      throw err;
+    }
     try {
       const { error: tokenErr } = await supabase
         .from('player_portal_tokens')
@@ -339,18 +350,28 @@ export async function bulkImportTeamsAction(tournamentId: string, text: string) 
   if (teamsErr) throw new Error(teamsErr.message);
   if (playersErr) throw new Error(playersErr.message);
 
+  const emails = await loadPlayerEmails(supabase, validatedId);
   const plan = planTeamImport(
     parseTeamImport(text),
     (existingTeams ?? []).map((t: any) => ({
       id: t.id,
       name: t.name,
-      players: (existingPlayers ?? []).filter((p: any) => p.team_id === t.id),
+      players: (existingPlayers ?? [])
+        .filter((p: any) => p.team_id === t.id)
+        .map((p: any) => ({ ...p, hasEmail: emails.has(p.id) })),
     }))
   );
 
   if (!plan.canImport) {
     const problems = [...plan.errors, ...plan.teams.flatMap((t) => t.errors)];
     throw new Error(problems.slice(0, 5).join(' ') || 'Nothing to import.');
+  }
+
+  // Resolve clubs before writing teams, so a failure here leaves nothing half imported.
+  const clubByTeam = new Map<string, string>();
+  for (const t of plan.teams) {
+    const clubId = await ensureClub(supabase, validatedId, t.institute, t.club);
+    if (clubId) clubByTeam.set(t.name, clubId);
   }
 
   const maxSeed = Math.max(0, ...(existingTeams ?? []).map((t: any) => t.seed ?? 0), (existingTeams ?? []).length);
@@ -363,7 +384,14 @@ export async function bulkImportTeamsAction(tournamentId: string, text: string) 
   if (newTeams.length > 0) {
     const { data: inserted, error } = await supabase
       .from('teams')
-      .insert(newTeams.map((t, i) => ({ tournament_id: validatedId, name: t.name, seed: maxSeed + i + 1 })))
+      .insert(
+        newTeams.map((t, i) => ({
+          tournament_id: validatedId,
+          name: t.name,
+          seed: maxSeed + i + 1,
+          ...(clubByTeam.has(t.name) ? { club_id: clubByTeam.get(t.name) } : {}),
+        }))
+      )
       .select('id, name');
     if (error) {
       if (error.code === '23505') throw new Error('A team in the import has the same name as an existing team.');
@@ -389,12 +417,28 @@ export async function bulkImportTeamsAction(tournamentId: string, text: string) 
   );
 
   if (playerRows.length > 0) {
-    const { data: insertedPlayers, error } = await supabase.from('players').insert(playerRows).select('id');
+    const { data: insertedPlayers, error } = await supabase.from('players').insert(playerRows).select('id, name, team_id');
     if (error) {
       if (createdIds.length > 0) {
         await supabase.from('teams').delete().in('id', createdIds);
       }
       throw new Error(error.message);
+    }
+
+    // Match by team and name: RETURNING order is not guaranteed.
+    const emailByKey = new Map<string, string>(
+      plan.teams.flatMap((t) => t.players.map((p) => [`${teamIdByName.get(t.name)}|${p.name}`, p.email] as const))
+    );
+    try {
+      await savePlayerEmails(
+        supabase,
+        validatedId,
+        (insertedPlayers ?? []).map((p: any) => ({ playerId: p.id, email: emailByKey.get(`${p.team_id}|${p.name}`)! }))
+      );
+    } catch (err) {
+      await supabase.from('players').delete().in('id', (insertedPlayers ?? []).map((p: any) => p.id));
+      if (createdIds.length > 0) await supabase.from('teams').delete().in('id', createdIds);
+      throw err;
     }
 
     const tokenRows = (insertedPlayers ?? []).map((p: any) => ({
@@ -408,8 +452,17 @@ export async function bulkImportTeamsAction(tournamentId: string, text: string) 
     }
   }
 
+  await savePlayerEmails(supabase, validatedId, plan.teams.flatMap((t) => t.emailUpdates));
+
+  for (const t of plan.teams) {
+    if (!t.existingTeamId || !clubByTeam.has(t.name)) continue;
+    const { error } = await supabase.from('teams').update({ club_id: clubByTeam.get(t.name) }).eq('id', t.existingTeamId);
+    if (error) throw new Error(error.message);
+  }
+
   return {
     success: true,
+    emailsAdded: plan.teams.reduce((n, t) => n + t.emailUpdates.length, 0),
     teamsCreated: newTeams.length,
     teamsUpdated: plan.teams.length - newTeams.length,
     playersAdded: playerRows.length,
@@ -426,6 +479,32 @@ export async function revokeCaptainInviteAction(teamId: string) {
     .update({ revoked_at: new Date().toISOString() })
     .eq('team_id', teamId)
     .is('revoked_at', null);
+  if (error) throw new Error(error.message);
+  return { success: true };
+}
+
+export async function setTeamPlayerEmailAction(playerId: string, email: string) {
+  const address = email.trim();
+  if (!isDeliverableEmail(address)) throw new Error('Enter a valid email address.');
+  const supabase = (await createClient()) as Supabase;
+  const { data: player, error } = await supabase
+    .from('players')
+    .select('id, tournament_id')
+    .eq('id', playerId)
+    .single();
+  if (error || !player) throw new Error('Player not found');
+  await assertTeamTournament(supabase, player.tournament_id);
+  await savePlayerEmails(supabase, player.tournament_id, [{ playerId, email: address }]);
+  return { success: true };
+}
+
+/** Sets or clears (both empty) the club a team plays for. */
+export async function setTeamClubAction(teamId: string, institute: string, club: string) {
+  const supabase = (await createClient()) as Supabase;
+  const team = await loadTeam(supabase, teamId);
+  await assertTeamTournament(supabase, team.tournament_id);
+  const clubId = await ensureClub(supabase, team.tournament_id, institute, club);
+  const { error } = await supabase.from('teams').update({ club_id: clubId }).eq('id', teamId);
   if (error) throw new Error(error.message);
   return { success: true };
 }

@@ -15,6 +15,7 @@ import { sendNoticeSchema, type SendNoticeInput } from '@/lib/validations/notifi
 import { isSmtpConfigured } from '@/lib/email/smtp';
 import { buildNoticeEmail, buildPortalLinkEmail, sendEmailBatch } from '@/lib/email/notice';
 import { isDeliverableEmail, resolveEmailRecipients } from '@/lib/email/recipients';
+import { logEmail } from '@/lib/email/log';
 import { ensurePortalTokens } from '@/lib/email/portalTokens';
 import { getRequestOrigin } from '@/lib/utils/origin';
 import { assertTournamentAdmin } from './authGuards';
@@ -471,5 +472,11 @@ export async function emailPlayerPortalLinksAction(
     }))
   );
 
+  await logEmail(supabase, tournamentId, {
+    subject: 'Private URLs',
+    sent: batch.sent,
+    failed: batch.failed.length,
+    skipped: skippedNoEmail,
+  });
   return { sent: batch.sent, failed: batch.failed, skippedNoEmail, smtpConfigured: true };
 }

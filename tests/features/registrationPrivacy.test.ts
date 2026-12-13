@@ -30,7 +30,7 @@ describe('public registration', () => {
       teamName: 'Rooks',
       captainEmail: 'c@x.com',
       captainPhone: '01700',
-      players: [1, 2, 3, 4].map((n) => ({ name: `P${n}`, role: 'regular' as const })),
+      players: [1, 2, 3, 4].map((n) => ({ name: `P${n}`, email: `p${n}@x.com`, role: 'regular' as const })),
     });
     expect(res.success).toBe(true);
     expect(fake.tables.tournaments[0].settings).toEqual({});
