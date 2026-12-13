@@ -96,75 +96,31 @@ export async function submitRegistrationAction(input: z.infer<typeof submitRegis
     };
     const contactEmail = validated.email?.trim() || null;
 
-    let createdId = '';
-    let persisted = false;
-
-    // 4. Insert into database table
-    const { data: inserted, error: insErr } = await supabase
+    // 4. The id is generated here: visitors cannot read registrations back.
+    const registrationId = crypto.randomUUID();
+    const { error: insErr } = await supabase
       .from('tournament_registrations')
-      .insert(registrationData)
-      .select()
-      .single();
+      .insert({ ...registrationData, id: registrationId });
 
-    if (!insErr && inserted) {
-      createdId = inserted.id;
-      persisted = true;
-      if (contactEmail) {
-        const { error: contactErr } = await supabase.from('participant_contacts').insert({
-          tournament_id: tournament.id,
-          registration_id: inserted.id,
-          email: contactEmail,
-        });
-        if (contactErr) {
-          console.warn('Could not save participant contact email:', contactErr.message);
-        }
-      }
-    } else if (insErr) {
-      console.warn('tournament_registrations table insert notice:', insErr.message);
+    if (insErr) {
+      console.warn('tournament_registrations insert failed:', insErr.message);
+      return { success: false, error: 'Could not save registration. Please try again or contact the organizer.' };
     }
 
-    // 5. Also sync to tournament.settings.pendingRegistrations for resilience
-    try {
-      const fallbackId =
-        createdId || `reg_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
-      const pendingList = (settings.pendingRegistrations || []).filter(
-        (r: any) => r.id !== fallbackId
-      );
-      const newEntry = {
-        ...registrationData,
-        id: fallbackId,
-        created_at: new Date().toISOString(),
-      };
-      pendingList.push(newEntry);
-
-      const { error: settingsErr } = await supabase
-        .from('tournaments')
-        .update({
-          settings: {
-            ...settings,
-            pendingRegistrations: pendingList,
-          },
-        })
-        .eq('id', tournament.id);
-
-      if (!settingsErr) {
-        persisted = true;
-        if (!createdId) createdId = fallbackId;
+    if (contactEmail) {
+      const { error: contactErr } = await supabase.from('participant_contacts').insert({
+        tournament_id: tournament.id,
+        registration_id: registrationId,
+        email: contactEmail,
+      });
+      if (contactErr) {
+        console.warn('Could not save participant contact email:', contactErr.message);
       }
-    } catch (err: any) {
-      console.warn('Could not update pendingRegistrations in settings:', err.message);
-    }
-
-    if (!persisted) {
-      return {
-        success: false,
-        error: insErr?.message || 'Could not save registration. Please try again or contact the organizer.',
-      };
     }
 
     return {
       success: true,
-      registrationId: createdId,
+      registrationId,
       message: 'Your registration has been submitted and is pending host approval.',
     };
   } catch (err: any) {
@@ -179,29 +135,14 @@ export async function getTournamentRegistrationsAction(tournamentId: string) {
   await assertTournamentAdmin(tournamentId);
   const supabase = (await createClient()) as any;
 
-  // Try fetching from table
-  try {
-    const { data, error } = await supabase
-      .from('tournament_registrations')
-      .select('*')
-      .eq('tournament_id', tournamentId)
-      .order('created_at', { ascending: false });
+  const { data, error } = await supabase
+    .from('tournament_registrations')
+    .select('*')
+    .eq('tournament_id', tournamentId)
+    .order('created_at', { ascending: false });
+  if (error) throw new Error(error.message);
 
-    if (!error && data && data.length > 0) {
-      return attachContactEmails(supabase, tournamentId, data);
-    }
-  } catch (err: any) {
-    console.warn('tournament_registrations fetch notice:', err.message);
-  }
-
-  // Fallback to settings.pendingRegistrations
-  const { data: t } = await supabase
-    .from('tournaments')
-    .select('settings')
-    .eq('id', tournamentId)
-    .single();
-
-  return (t?.settings?.pendingRegistrations || []) as any[];
+  return attachContactEmails(supabase, tournamentId, data || []);
 }
 
 export async function acceptRegistrationAction(tournamentId: string, registrationId: string) {
@@ -209,29 +150,12 @@ export async function acceptRegistrationAction(tournamentId: string, registratio
   const supabase = (await createClient()) as any;
 
   // 1. Find registration details
-  let reg: any = null;
-
-  try {
-    const { data } = await supabase
-      .from('tournament_registrations')
-      .select('*')
-      .eq('id', registrationId)
-      .single();
-    if (data) reg = data;
-  } catch {
-    // ignore
-  }
-
-  const { data: t } = await supabase
-    .from('tournaments')
-    .select('settings')
-    .eq('id', tournamentId)
+  const { data: reg } = await supabase
+    .from('tournament_registrations')
+    .select('*')
+    .eq('id', registrationId)
+    .eq('tournament_id', tournamentId)
     .single();
-
-  const settings = (t?.settings || {}) as any;
-  if (!reg && settings.pendingRegistrations) {
-    reg = settings.pendingRegistrations.find((r: any) => r.id === registrationId);
-  }
 
   if (!reg) {
     throw new Error('Registration request not found');
@@ -296,22 +220,6 @@ export async function acceptRegistrationAction(tournamentId: string, registratio
     // ignore
   }
 
-  // 5. Update settings.pendingRegistrations
-  if (settings.pendingRegistrations) {
-    const updated = settings.pendingRegistrations.map((r: any) =>
-      r.id === registrationId ? { ...r, status: 'approved' } : r
-    );
-    await supabase
-      .from('tournaments')
-      .update({
-        settings: {
-          ...settings,
-          pendingRegistrations: updated,
-        },
-      })
-      .eq('id', tournamentId);
-  }
-
   return { success: true, player: newPlayer };
 }
 
@@ -327,29 +235,6 @@ export async function rejectRegistrationAction(tournamentId: string, registratio
       .eq('id', registrationId);
   } catch {
     // ignore
-  }
-
-  // 2. Update settings fallback
-  const { data: t } = await supabase
-    .from('tournaments')
-    .select('settings')
-    .eq('id', tournamentId)
-    .single();
-
-  const settings = (t?.settings || {}) as any;
-  if (settings.pendingRegistrations) {
-    const updated = settings.pendingRegistrations.map((r: any) =>
-      r.id === registrationId ? { ...r, status: 'rejected' } : r
-    );
-    await supabase
-      .from('tournaments')
-      .update({
-        settings: {
-          ...settings,
-          pendingRegistrations: updated,
-        },
-      })
-      .eq('id', tournamentId);
   }
 
   return { success: true };
@@ -432,28 +317,6 @@ export async function acceptAllRegistrationsAction(tournamentId: string) {
       .in('id', pendingIds);
   } catch {
     // ignore
-  }
-
-  const { data: t } = await supabase
-    .from('tournaments')
-    .select('settings')
-    .eq('id', tournamentId)
-    .single();
-
-  const settings = (t?.settings || {}) as any;
-  if (settings.pendingRegistrations) {
-    const updated = settings.pendingRegistrations.map((r: any) =>
-      pendingIds.includes(r.id) ? { ...r, status: 'approved' } : r
-    );
-    await supabase
-      .from('tournaments')
-      .update({
-        settings: {
-          ...settings,
-          pendingRegistrations: updated,
-        },
-      })
-      .eq('id', tournamentId);
   }
 
   return { success: true, count: pending.length };
@@ -588,18 +451,16 @@ export async function submitTeamRegistrationAction(
       return { success: false, error: 'A team with that name is already registered.' };
     }
 
-    const existingPending = (settings.pendingTeamRegistrations || []) as PendingTeamRegistration[];
-    const hasPendingSameName = existingPending.some(
-      (r) =>
-        r.status === 'pending' &&
-        r.team_name.trim().replace(/\s+/g, ' ').toLowerCase() === normalizedName
-    );
+    const { data: hasPendingSameName } = await supabase.rpc('pending_registration_name_exists', {
+      t_id: tournament.id,
+      p_name: validated.teamName,
+    });
     if (hasPendingSameName) {
       return { success: false, error: 'A pending registration for that team name already exists.' };
     }
 
     const entry: PendingTeamRegistration = {
-      id: `treg_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      id: '',
       tournament_id: tournament.id,
       team_name: validated.teamName.trim(),
       flag: validated.flag?.trim() || null,
@@ -615,68 +476,31 @@ export async function submitTeamRegistrationAction(
       created_at: new Date().toISOString(),
     };
 
-    let createdId = '';
-    let persisted = false;
-
-    // 1. Primary: insert into tournament_registrations (public INSERT RLS allowed)
-    const encodedNotes = JSON.stringify({
-      type: 'team_registration',
-      flag: entry.flag,
-      notes: entry.notes,
-      players: entry.players,
+    const registrationId = crypto.randomUUID();
+    const { error: insErr } = await supabase.from('tournament_registrations').insert({
+      id: registrationId,
+      tournament_id: tournament.id,
+      name: entry.team_name,
+      club: entry.flag,
+      email: entry.captain_email,
+      phone: entry.captain_phone,
+      notes: JSON.stringify({
+        type: 'team_registration',
+        flag: entry.flag,
+        notes: entry.notes,
+        players: entry.players,
+      }),
+      status: 'pending',
     });
 
-    const { data: inserted, error: insErr } = await supabase
-      .from('tournament_registrations')
-      .insert({
-        tournament_id: tournament.id,
-        name: entry.team_name,
-        club: entry.flag,
-        email: entry.captain_email,
-        phone: entry.captain_phone,
-        notes: encodedNotes,
-        status: 'pending',
-      })
-      .select('id')
-      .single();
-
-    if (!insErr && inserted?.id) {
-      createdId = inserted.id;
-      persisted = true;
-    } else if (insErr) {
-      console.warn('tournament_registrations team insert notice:', insErr.message);
-    }
-
-    // 2. Secondary: sync into tournament.settings.pendingTeamRegistrations if permitted
-    try {
-      const { error: updateErr } = await supabase
-        .from('tournaments')
-        .update({
-          settings: {
-            ...settings,
-            pendingTeamRegistrations: [{ ...entry, id: createdId || entry.id }, ...existingPending],
-          },
-        })
-        .eq('id', tournament.id);
-
-      if (!updateErr) {
-        persisted = true;
-        if (!createdId) createdId = entry.id;
-      }
-    } catch {
-      // Ignore if anon user cannot update tournaments directly
-    }
-
-    if (!persisted) {
-      return {
-        success: false,
-        error: insErr?.message || 'Could not save team registration. Please try again.',
-      };
+    if (insErr) {
+      console.warn('tournament_registrations team insert failed:', insErr.message);
+      return { success: false, error: 'Could not save team registration. Please try again.' };
     }
 
     return {
       success: true,
-      registrationId: createdId,
+      registrationId,
       message: 'Your team registration has been submitted and is pending host approval.',
     };
   } catch (err: any) {
@@ -726,16 +550,6 @@ export async function getTeamRegistrationsAction(tournamentId: string) {
     if (parsed) map.set(parsed.id, parsed);
   }
 
-  const { data: t } = await supabase
-    .from('tournaments')
-    .select('settings')
-    .eq('id', tournamentId)
-    .single();
-
-  for (const item of ((t?.settings as any)?.pendingTeamRegistrations || []) as PendingTeamRegistration[]) {
-    if (!map.has(item.id)) map.set(item.id, item);
-  }
-
   return Array.from(map.values());
 }
 
@@ -754,18 +568,13 @@ export async function acceptTeamRegistrationAction(tournamentId: string, registr
     }
 
     const settings = (t.settings || {}) as any;
-    const list = (settings.pendingTeamRegistrations || []) as PendingTeamRegistration[];
-    let reg = list.find((r) => r.id === registrationId) || null;
-
-    if (!reg) {
-      const { data: row } = await supabase
-        .from('tournament_registrations')
-        .select('*')
-        .eq('id', registrationId)
-        .eq('tournament_id', tournamentId)
-        .single();
-      reg = parseTeamRowFromRegistration(row);
-    }
+    const { data: row } = await supabase
+      .from('tournament_registrations')
+      .select('*')
+      .eq('id', registrationId)
+      .eq('tournament_id', tournamentId)
+      .single();
+    const reg = parseTeamRowFromRegistration(row);
 
     if (!reg) {
       return { success: false, error: 'Team registration not found.' };
@@ -843,10 +652,6 @@ export async function acceptTeamRegistrationAction(tournamentId: string, registr
       updatedFlags[createdTeam.id] = reg.flag;
     }
 
-    const updatedList = list.map((r) =>
-      r.id === registrationId ? { ...r, status: 'approved' as const } : r
-    );
-
     await supabase
       .from('tournament_registrations')
       .update({ status: 'approved' })
@@ -859,7 +664,6 @@ export async function acceptTeamRegistrationAction(tournamentId: string, registr
         settings: {
           ...settings,
           teamFlags: updatedFlags,
-          pendingTeamRegistrations: updatedList,
         },
       })
       .eq('id', tournamentId);
@@ -874,33 +678,11 @@ export async function rejectTeamRegistrationAction(tournamentId: string, registr
   try {
     await assertTournamentAdmin(tournamentId);
     const supabase = (await createClient()) as any;
-    const { data: t } = await supabase
-      .from('tournaments')
-      .select('settings')
-      .eq('id', tournamentId)
-      .single();
-
-    const settings = (t?.settings || {}) as any;
-    const list = (settings.pendingTeamRegistrations || []) as PendingTeamRegistration[];
-    const updatedList = list.map((r) =>
-      r.id === registrationId ? { ...r, status: 'rejected' as const } : r
-    );
-
     await supabase
       .from('tournament_registrations')
       .update({ status: 'rejected' })
       .eq('id', registrationId)
       .eq('tournament_id', tournamentId);
-
-    await supabase
-      .from('tournaments')
-      .update({
-        settings: {
-          ...settings,
-          pendingTeamRegistrations: updatedList,
-        },
-      })
-      .eq('id', tournamentId);
 
     return { success: true };
   } catch (err: any) {

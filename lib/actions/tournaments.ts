@@ -41,7 +41,6 @@ export async function createTournamentAction(input: CreateTournamentInput) {
   const slug = generateSlug(validated.name);
 
   const defaultRegToken = `reg_${Math.random().toString(36).substring(2, 10)}${Math.random().toString(36).substring(2, 6)}`;
-  const defaultArbiterToken = `arb_${Math.random().toString(36).substring(2, 10)}${Math.random().toString(36).substring(2, 6)}`;
   const tournamentSettings = {
     ...validated.settings,
     registrationToken: validated.settings.registrationToken || defaultRegToken,
@@ -50,8 +49,6 @@ export async function createTournamentAction(input: CreateTournamentInput) {
     allowSelfCheckIn: validated.settings.allowSelfCheckIn ?? true,
     checkedInPlayerIds: validated.settings.checkedInPlayerIds || [],
     roundPairingMethods: validated.settings.roundPairingMethods || {},
-    arbiterInviteToken: validated.settings.arbiterInviteToken || defaultArbiterToken,
-    coArbiters: validated.settings.coArbiters || [],
   };
 
   const { data, error } = await supabase
@@ -165,9 +162,6 @@ export async function getTournamentBySlugAction(slug: string) {
   if (t && t.settings) {
     if (!t.settings.registrationToken) {
       t.settings.registrationToken = `reg_${t.id.replace(/-/g, '').substring(0, 10)}`;
-    }
-    if (!t.settings.arbiterInviteToken) {
-      t.settings.arbiterInviteToken = `arb_${t.id.replace(/-/g, '').substring(0, 10)}`;
     }
   }
 

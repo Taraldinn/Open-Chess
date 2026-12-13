@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import {
+  Share2Icon,
   CheckIcon,
   CopyIcon,
   CrownIcon,
@@ -98,6 +99,16 @@ export function ArbitersManagementClient({
     return `/t/${tournament.slug}/arbiter-invite?token=${token}`;
   };
 
+  // Native share sheet where available, otherwise WhatsApp.
+  const handleShare = async (url: string) => {
+    const text = `Arbiter invitation: ${tournament.name}`;
+    if (navigator.share) {
+      await navigator.share({ title: text, url }).catch(() => {});
+    } else {
+      window.open(`https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`, '_blank', 'noopener');
+    }
+  };
+
   const handleCopyGeneralLink = async () => {
     const url = getInviteUrl(inviteToken);
     await navigator.clipboard.writeText(url);
@@ -129,7 +140,10 @@ export function ArbitersManagementClient({
         role: roleInput,
       });
 
-      setCoArbiters((prev) => [res.coArbiter, ...prev]);
+      setCoArbiters((prev) => [
+        res.coArbiter,
+        ...prev.filter((c) => !(c.status === 'invited' && c.email === res.coArbiter.email)),
+      ]);
       setEmailInput('');
       setLastInviteUrl(res.inviteUrl || getInviteUrl(res.inviteToken));
       setLastEmailSent(Boolean(res.emailSent));
@@ -275,6 +289,10 @@ export function ArbitersManagementClient({
                         <CopyIcon className="size-3" />
                         Copy invite link
                       </Button>
+                      <Button type="button" size="xs" variant="outline" onClick={() => handleShare(lastInviteUrl)}>
+                        <Share2Icon className="size-3" />
+                        Share
+                      </Button>
                       {!lastEmailSent && (
                         <a
                           href={`mailto:?subject=${encodeURIComponent(`Arbiter invitation: ${tournament.name}`)}&body=${encodeURIComponent(`Accept your co-arbiter invitation here: ${lastInviteUrl}`)}`}
@@ -290,7 +308,7 @@ export function ArbitersManagementClient({
               )}
 
               <Button type="submit" disabled={isAdding || !emailInput.trim()} className="w-full">
-                {isAdding ? 'Adding Arbiter...' : 'Add Co-Arbiter'}
+                {isAdding ? 'Inviting...' : 'Invite'}
               </Button>
             </form>
           </CardContent>

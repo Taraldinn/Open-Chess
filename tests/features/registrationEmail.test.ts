@@ -36,7 +36,7 @@ function setup(extra: Record<string, any[]> = {}, reverseInsertReturn: string[] 
 describe('registration email capture', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('submit stores email in participant_contacts and not in registration row or settings fallback', async () => {
+  it('submit stores email in participant_contacts and not in registration row or settings', async () => {
     const fake = setup();
     const res = await submitRegistrationAction({
       tournamentSlug: 'open',
@@ -52,8 +52,7 @@ describe('registration email capture', () => {
       registration_id: reg.id,
       email: 'ada@example.com',
     });
-    const pending = fake.tables.tournaments[0].settings.pendingRegistrations;
-    expect(JSON.stringify(pending)).not.toContain('ada@example.com');
+    expect(JSON.stringify(fake.tables.tournaments[0].settings)).not.toContain('ada@example.com');
   });
 
   it('submit without email creates no contact row', async () => {

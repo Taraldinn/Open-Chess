@@ -33,34 +33,8 @@ export async function assertTournamentAdmin(tournamentId: string) {
       .eq('user_id', user.id)
       .single();
 
-    // 2. Check settings.coArbiters fallback (matching by userId or invited email)
-    const coArbiters = (tournament.settings?.coArbiters || []) as any[];
-    const isCoArbiterInSettings = coArbiters.some(
-      (ca: any) =>
-        ca.status !== 'revoked' &&
-        (ca.userId === user.id ||
-          (user.email && ca.email && ca.email.trim().toLowerCase() === user.email.trim().toLowerCase()))
-    );
-
-    if (!member && !isCoArbiterInSettings) {
+    if (!member) {
       throw new Error('Forbidden: You do not have permission to manage this tournament.');
-    }
-
-    // If matched by settings/email but missing in tournament_members, auto-link
-    if (!member && isCoArbiterInSettings) {
-      try {
-        await supabase
-          .from('tournament_members')
-          .insert({
-            tournament_id: tournamentId,
-            user_id: user.id,
-            role: 'arbiter',
-          })
-          .select()
-          .single();
-      } catch {
-        // Non-blocking sync
-      }
     }
   }
 
@@ -93,14 +67,5 @@ export async function verifyUserIsTournamentAdmin(slug: string): Promise<boolean
     .eq('user_id', user.id)
     .single();
 
-  if (member) return true;
-
-  const coArbiters = (tournament.settings?.coArbiters || []) as any[];
-  return coArbiters.some(
-    (ca: any) =>
-      ca.status !== 'revoked' &&
-      (ca.userId === user.id ||
-        (user.email && ca.email && ca.email.trim().toLowerCase() === user.email.trim().toLowerCase()))
-  );
+  return Boolean(member);
 }
-
