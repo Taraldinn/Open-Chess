@@ -19,6 +19,7 @@ import type { PublicBoardItem, PublicRoundItem } from './PublicPairings';
 import { affiliationLabel, type PublicTeam } from './PublicTeamMatches';
 import { RealtimeListener } from './RealtimeListener';
 import { groupTeamMatches, matchScore, type TeamMatch } from './TeamMatchCard';
+import './presentation.css';
 
 interface PlayerRow {
   id: string;
@@ -55,6 +56,64 @@ interface Slide {
   section: Section;
   title: string;
   body: ReactNode;
+  /** Drop confetti when this slide appears. */
+  party?: boolean;
+}
+
+/** Background glow and icon for each part of the show. */
+const LOOK: Record<Section, { icon: string; glow: [string, string] }> = {
+  Welcome: { icon: '♞', glow: ['#10b981', '#6366f1'] },
+  Matchups: { icon: '⚔️', glow: ['#f97316', '#ec4899'] },
+  Boards: { icon: '♟️', glow: ['#06b6d4', '#8b5cf6'] },
+  'Team standings': { icon: '🏆', glow: ['#f59e0b', '#10b981'] },
+  'Top players': { icon: '🌟', glow: ['#d946ef', '#f59e0b'] },
+  Schedule: { icon: '🗓️', glow: ['#3b82f6', '#14b8a6'] },
+};
+
+const MEDALS = ['🥇', '🥈', '🥉'];
+const CONFETTI = ['#f43f5e', '#f59e0b', '#10b981', '#3b82f6', '#a855f7', '#ec4899'];
+
+// Positions come from the index, so the server and the browser draw the same thing.
+function Confetti() {
+  return (
+    <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden>
+      {Array.from({ length: 90 }, (_, i) => (
+        <span
+          key={i}
+          className="pres-confetti absolute top-0 rounded-sm"
+          style={{
+            left: `${(i * 37) % 100}%`,
+            width: `${0.6 + (i % 3) * 0.25}vw`,
+            height: `${1.2 + (i % 4) * 0.4}vh`,
+            background: CONFETTI[i % CONFETTI.length],
+            animationDelay: `${(i % 15) * 0.12}s`,
+            animationDuration: `${2.6 + (i % 7) * 0.35}s`,
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
+function FloatingPieces() {
+  return (
+    <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden>
+      {['♞', '♛', '♜', '♝', '♚', '♟', '♘', '♕', '♖', '♗'].map((piece, i) => (
+        <span
+          key={piece}
+          className="pres-float"
+          style={{
+            left: `${(i * 29 + 4) % 94}%`,
+            fontSize: `${6 + (i % 4) * 2}vh`,
+            animationDuration: `${11 + (i % 5) * 2}s`,
+            animationDelay: `${(i * 1.3) % 8}s`,
+          }}
+        >
+          {piece}
+        </span>
+      ))}
+    </div>
+  );
 }
 
 const chunk = <T,>(list: T[], size: number) =>
@@ -87,7 +146,7 @@ function Piece({ white }: { white: boolean }) {
 /** Rows share the screen height, so every slide fits a projector without scrolling. */
 function Rows({ children, size }: { children: ReactNode; size: number }) {
   return (
-    <div className="grid h-full min-h-0 gap-[1.2vh]" style={{ gridTemplateRows: `repeat(${size}, minmax(0, 1fr))` }}>
+    <div className="pres-stagger grid h-full min-h-0 gap-[1.2vh]" style={{ gridTemplateRows: `repeat(${size}, minmax(0, 1fr))` }}>
       {children}
     </div>
   );
@@ -105,6 +164,7 @@ export function Presentation({ tournament, rounds, teams, teamByPlayer, teamStan
   const [off, setOff] = useState<Section[]>([]);
   const [full, setFull] = useState(false);
   const [idle, setIdle] = useState(false);
+  const [motion, setMotion] = useState<'pres-next' | 'pres-prev'>('pres-next');
 
   const teamById = new Map((teams ?? []).map((t) => [t.id, t]));
   const teamTitle = (id: string | null) => {
@@ -117,8 +177,10 @@ export function Presentation({ tournament, rounds, teams, teamByPlayer, teamStan
       section: 'Welcome',
       title: '',
       body: (
-        <div className="flex h-full flex-col items-center justify-center gap-[3vh] text-center">
-          <h2 className="text-[8vh] font-extrabold leading-tight tracking-tight">{tournament.name}</h2>
+        <div className="pres-stagger flex h-full flex-col items-center justify-center gap-[3vh] text-center">
+          <FloatingPieces />
+          <span className="pres-wiggle pres-mark" aria-hidden>♞</span>
+          <h2 className="pres-shimmer text-[8vh] font-extrabold leading-tight tracking-tight">{tournament.name}</h2>
           <p className="text-[3.5vh] text-muted-foreground">
             {[tournament.venue, tournament.timeControl].filter(Boolean).join(' · ')}
           </p>
@@ -154,6 +216,13 @@ export function Presentation({ tournament, rounds, teams, teamByPlayer, teamStan
       return decided ? `${points(left)} – ${points(right)}` : 'vs';
     };
 
+    // Only a finished match has a winner.
+    const winner = (m: TeamMatch) => {
+      const { left, right, decided } = matchScore(m);
+      if (!m.teamB || decided < m.boards.length || left === right) return null;
+      return left > right ? m.teamA : m.teamB;
+    };
+
     chunk(matches, 6).forEach((group, i, all) =>
       slides.push({
         section: 'Matchups',
@@ -164,12 +233,15 @@ export function Presentation({ tournament, rounds, teams, teamByPlayer, teamStan
               <div key={m.key} className={cn(ROW, 'grid-cols-[1fr_14vw_1fr]')}>
                 {[m.teamA, null, m.teamB].map((id, at) =>
                   at === 1 ? (
-                    <span key="score" className="rounded-lg bg-muted py-[0.5vh] text-center text-[4vh] font-extrabold tabular-nums">
+                    <span key="score" className="pres-pop rounded-lg bg-muted py-[0.5vh] text-center text-[4vh] font-extrabold tabular-nums">
                       {score(m)}
                     </span>
                   ) : id ? (
                     <span key={id} className={cn('min-w-0', at === 0 && 'text-right')}>
-                      <span className="block truncate text-[3.4vh] font-bold">{teamTitle(id)}</span>
+                      <span className={cn('block truncate text-[3.4vh] font-bold', winner(m) === id && 'text-emerald-600 dark:text-emerald-400')}>
+                        {winner(m) === id && <span className="pres-wiggle mx-[0.6vw]" aria-label="Winner">🏆</span>}
+                        {teamTitle(id)}
+                      </span>
                       <span className="block truncate text-[2vh] text-muted-foreground">
                         {affiliationLabel(teamById.get(id))}
                       </span>
@@ -198,7 +270,7 @@ export function Presentation({ tournament, rounds, teams, teamByPlayer, teamStan
                   <span className="text-center tabular-nums">{score(m)}</span>
                   <span className="truncate">{m.teamB ? teamTitle(m.teamB) : ''}</span>
                 </div>
-                <div className="flex min-h-0 flex-1 flex-col justify-evenly">
+                <div className="pres-stagger flex min-h-0 flex-1 flex-col justify-evenly">
                   {m.boards.map((b) => (
                     <div key={b.game.id} className="grid grid-cols-[1fr_14vw_1fr] items-center gap-[2vw] px-[2vw] text-[2.5vh]">
                       <span className="flex min-w-0 items-center justify-end gap-[0.8vw]">
@@ -274,7 +346,7 @@ export function Presentation({ tournament, rounds, teams, teamByPlayer, teamStan
                 className={cn('grid min-h-0 items-center gap-[1vw] rounded-lg border bg-card px-[2vw] text-[3vh] tabular-nums', r.rank === 1 && 'border-primary bg-primary/10')}
                 style={{ gridTemplateColumns: cols }}
               >
-                <span className="font-extrabold">{r.rank}</span>
+                <span className="font-extrabold">{MEDALS[r.rank - 1] ?? r.rank}</span>
                 <span className="flex min-w-0 items-baseline gap-[1vw]">
                   <span className="truncate font-semibold">{r.name}</span>
                   <span className="truncate text-[2vh] text-muted-foreground">{r.detail}</span>
@@ -294,6 +366,7 @@ export function Presentation({ tournament, rounds, teams, teamByPlayer, teamStan
     slides.push({
       section: 'Team standings',
       title: `Team standings${page(i, all.length)}`,
+      party: i === 0,
       body: table(
         group.map((t) => ({
           id: t.teamId,
@@ -311,6 +384,7 @@ export function Presentation({ tournament, rounds, teams, teamByPlayer, teamStan
     slides.push({
       section: 'Top players',
       title: `Top players${page(i, all.length)}`,
+      party: i === 0,
       body: table(
         group.map((p) => ({
           id: p.id,
@@ -347,7 +421,17 @@ export function Presentation({ tournament, rounds, teams, teamByPlayer, teamStan
   const at = count ? index % count : 0;
   const slide = shown[at];
 
-  const go = useCallback((step: number) => setIndex((i) => (count ? ((i % count) + step + count) % count : 0)), [count]);
+  const go = useCallback(
+    (step: number) => {
+      setMotion(step > 0 ? 'pres-next' : 'pres-prev');
+      setIndex((i) => (count ? ((i % count) + step + count) % count : 0));
+    },
+    [count]
+  );
+  const look = LOOK[slide?.section ?? 'Welcome'];
+  // A new key replays the entrance; live score updates keep the same key.
+  const slideKey = `${slide?.title}-${slide?.section}-${round?.number}`;
+  const newSection = at === 0 || shown[at - 1]?.section !== slide?.section;
 
   const toggleFull = useCallback(() => {
     if (document.fullscreenElement) void document.exitFullscreen();
@@ -403,20 +487,47 @@ export function Presentation({ tournament, rounds, teams, teamByPlayer, teamStan
   }, []);
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-background">
+    <div className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-background">
+      {[0, 1].map((i) => (
+        <div
+          key={i}
+          aria-hidden
+          className={cn('pres-blob', i === 0 ? 'pres-blob-a' : 'pres-blob-b')}
+          style={{ backgroundColor: look.glow[i], animationDelay: `${i * -8}s` }}
+        />
+      ))}
       <header className="flex items-baseline justify-between gap-4 px-[3vw] pt-[2vh]">
-        <h1 className="truncate text-[4vh] font-extrabold tracking-tight">{slide?.title}</h1>
+        <h1 key={slideKey} className="pres-title truncate text-[4vh] font-extrabold tracking-tight">
+          {slide?.title && <span className="mr-[0.8vw]" aria-hidden>{look.icon}</span>}
+          {slide?.title}
+        </h1>
         {slide?.section !== 'Welcome' && (
           <p className="shrink-0 text-[2.2vh] text-muted-foreground">{tournament.name}</p>
         )}
       </header>
 
       <main className="min-h-0 flex-1 px-[3vw] py-[2vh]" aria-live="polite">
-        {slide ? slide.body : <p className="text-[3vh] text-muted-foreground">Choose at least one section to show.</p>}
+        {slide ? (
+          <div key={slideKey} className={cn('h-full', newSection ? 'pres-section' : motion)}>
+            {slide.body}
+          </div>
+        ) : (
+          <p className="text-[3vh] text-muted-foreground">Choose at least one section to show.</p>
+        )}
       </main>
 
-      <div className="h-1 bg-muted">
-        <div className="h-full bg-primary" style={{ width: count ? `${((at + 1) / count) * 100}%` : 0 }} />
+      {slide?.party && <Confetti key={slideKey} />}
+
+      {/* Time left on this slide; full while paused. */}
+      <div className="h-1.5 bg-muted">
+        <div
+          key={`${slideKey}-${playing}-${seconds}`}
+          className={cn('h-full', playing && count > 1 && 'pres-progress')}
+          style={{
+            animationDuration: `${seconds}s`,
+            background: `linear-gradient(90deg, ${look.glow[0]}, ${look.glow[1]})`,
+          }}
+        />
       </div>
 
       <nav

@@ -1,0 +1,62 @@
+/* Motion for the projector presentation. Entrance only, so nothing delays the next slide. */
+
+.pres-next { animation: pres-next 0.6s cubic-bezier(0.2, 0.9, 0.25, 1) both; }
+.pres-prev { animation: pres-prev 0.6s cubic-bezier(0.2, 0.9, 0.25, 1) both; }
+.pres-section { animation: pres-section 0.7s cubic-bezier(0.2, 0.9, 0.25, 1) both; }
+.pres-title { animation: pres-title 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+.pres-pop { animation: pres-pop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) 0.5s both; }
+
+/* Rows arrive one after another. */
+.pres-stagger > * { animation: pres-row 0.55s cubic-bezier(0.2, 0.9, 0.25, 1) both; }
+.pres-stagger > :nth-child(1) { animation-delay: 0.08s; }
+.pres-stagger > :nth-child(2) { animation-delay: 0.16s; }
+.pres-stagger > :nth-child(3) { animation-delay: 0.24s; }
+.pres-stagger > :nth-child(4) { animation-delay: 0.32s; }
+.pres-stagger > :nth-child(5) { animation-delay: 0.4s; }
+.pres-stagger > :nth-child(6) { animation-delay: 0.48s; }
+.pres-stagger > :nth-child(7) { animation-delay: 0.56s; }
+.pres-stagger > :nth-child(8) { animation-delay: 0.64s; }
+.pres-stagger > :nth-child(9) { animation-delay: 0.72s; }
+.pres-stagger > :nth-child(10) { animation-delay: 0.8s; }
+
+.pres-mark { font-size: 12vh; line-height: 1; }
+.pres-blob { position: absolute; z-index: -10; width: 60vmax; height: 60vmax; border-radius: 9999px; opacity: 0.22; filter: blur(90px); }
+.pres-blob-a { left: -15vmax; top: -25vmax; }
+.pres-blob-b { right: -10vmax; bottom: -30vmax; }
+.pres-blob { animation: pres-drift 16s ease-in-out infinite alternate; transition: background-color 1.2s; }
+.pres-float { position: absolute; bottom: -10vh; opacity: 0; animation: pres-float linear infinite; }
+.pres-confetti { animation: pres-fall cubic-bezier(0.3, 0.4, 0.6, 1) both; }
+.pres-wiggle { display: inline-block; animation: pres-wiggle 1.8s ease-in-out 0.8s 3; }
+.pres-shimmer {
+  background: linear-gradient(100deg, var(--foreground) 35%, var(--primary) 50%, var(--foreground) 65%) 0 0 / 250% 100%;
+  background-clip: text;
+  color: transparent;
+  animation: pres-shimmer 4s linear infinite;
+}
+.pres-progress { transform-origin: left; animation: pres-progress linear both; }
+
+@keyframes pres-next { from { opacity: 0; transform: translateX(8vw) scale(0.97); } }
+@keyframes pres-prev { from { opacity: 0; transform: translateX(-8vw) scale(0.97); } }
+@keyframes pres-section { from { opacity: 0; transform: translateY(6vh) scale(0.94); filter: blur(10px); } }
+@keyframes pres-title { from { opacity: 0; transform: translateY(-3vh); } }
+@keyframes pres-pop { from { opacity: 0; transform: scale(0.3); } }
+@keyframes pres-row { from { opacity: 0; transform: translateY(2.5vh); } }
+@keyframes pres-drift { to { transform: translate(14vw, 10vh) scale(1.25); } }
+@keyframes pres-float {
+  from { transform: translateY(0) rotate(-12deg); opacity: 0; }
+  15%, 80% { opacity: 0.22; }
+  to { transform: translateY(-115vh) rotate(18deg); opacity: 0; }
+}
+@keyframes pres-fall {
+  from { transform: translateY(-6vh) rotate(0); }
+  80% { opacity: 1; }
+  to { transform: translateY(105vh) rotate(680deg); opacity: 0; }
+}
+@keyframes pres-wiggle { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-14deg) scale(1.15); } 75% { transform: rotate(14deg) scale(1.15); } }
+@keyframes pres-shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+@keyframes pres-progress { from { transform: scaleX(0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  [class*='pres-'], .pres-stagger > * { animation: none !important; }
+  .pres-float, .pres-confetti { display: none; }
+}
