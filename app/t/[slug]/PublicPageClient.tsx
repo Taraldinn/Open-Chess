@@ -10,13 +10,14 @@ import {
   HomeIcon,
   InfoIcon,
   MapPinIcon,
+  PresentationIcon,
   Share2Icon,
   TrophyIcon,
   UsersIcon,
 } from 'lucide-react';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { MagicHoverLink } from '@/components/ui/magic-link-button';
 import { NumberTicker } from '@/components/ui/number-ticker';
 import { Progress } from '@/components/ui/progress';
@@ -193,6 +194,16 @@ export function PublicPageClient({
               <Share2Icon className="size-4" />
               Share
             </ShinyButton>
+            {(visible.draws || visible.standings) && (
+              <Link
+                href={`/t/${tournament.slug}/display`}
+                target="_blank"
+                className={cn(buttonVariants({ variant: 'outline' }), 'h-10 flex-1 sm:h-9 sm:flex-none')}
+              >
+                <PresentationIcon />
+                Presentation
+              </Link>
+            )}
             {isAdmin && (
               <MagicHoverLink href={`/t/${tournament.slug}/manage/rounds`} className="flex-1 sm:flex-none">
                 Arbiter desk

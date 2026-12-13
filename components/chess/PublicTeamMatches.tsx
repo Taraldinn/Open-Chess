@@ -27,11 +27,11 @@ const points = (n: number) => (n % 1 ? `${Math.floor(n) || ''}½` : String(n));
 function TeamName({ team, alignRight }: { team?: PublicTeam; alignRight?: boolean }) {
   return (
     <span className={cn('min-w-0', alignRight && 'text-right')}>
-      <span className="block truncate font-semibold">
+      <span className="block break-words text-sm font-semibold leading-tight sm:truncate sm:text-base">
         {team?.flag ? `${team.flag} ` : ''}
         {team?.name ?? 'Unknown team'}
       </span>
-      <span className="block truncate text-xs text-muted-foreground">{affiliationLabel(team)}</span>
+      <span className="block break-words text-xs text-muted-foreground sm:truncate">{affiliationLabel(team)}</span>
     </span>
   );
 }
@@ -94,7 +94,7 @@ export function PublicTeamMatches({ rounds, currentRound, teams, teamByPlayer, t
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Tabs value={selected} onValueChange={(v) => v && setSelected(String(v))}>
+        <Tabs className="max-w-full overflow-x-auto" value={selected} onValueChange={(v) => v && setSelected(String(v))}>
           <TabsList>
             {rounds.map((r) => (
               <TabsTrigger key={r.number} value={String(r.number)} className="px-3 tabular-nums">
@@ -127,10 +127,10 @@ export function PublicTeamMatches({ rounds, currentRound, teams, teamByPlayer, t
               type="button"
               aria-expanded={isOpen}
               onClick={() => setOpen((o) => ({ ...o, [`${round.number}|${m.key}`]: !isOpen }))}
-              className="grid w-full grid-cols-[1fr_auto_1fr_1rem] items-center gap-3 px-4 py-3 text-left hover:bg-muted/40"
+              className="grid w-full grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)_1rem] items-center gap-2 px-3 py-3 sm:gap-3 sm:px-4 text-left hover:bg-muted/40"
             >
               <TeamName team={teamById.get(m.teamA)} alignRight />
-              <span className="min-w-16 rounded-md bg-muted px-2 py-1 text-center text-sm font-bold tabular-nums">
+              <span className="min-w-14 rounded-md bg-muted px-2 py-1 text-center text-sm font-bold tabular-nums">
                 {!m.teamB ? 'Bye' : decided === 0 ? 'vs' : `${points(left)} – ${points(right)}`}
               </span>
               {m.teamB ? <TeamName team={teamById.get(m.teamB)} /> : <span />}

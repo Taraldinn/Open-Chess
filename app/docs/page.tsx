@@ -264,12 +264,13 @@ export default function DocsPage() {
             <Card className="gap-2 p-5">
               <div className="flex items-center gap-2">
                 <MonitorIcon className="size-4 text-primary" />
-                <h3 className="font-semibold">Live Wall / TV Display</h3>
+                <h3 className="font-semibold">Presentation mode</h3>
               </div>
               <p className="text-sm text-muted-foreground">
-                Open <code>/t/&lt;slug&gt;/display</code> (or click <strong>TV Display</strong> in the
-                Share modal) on a hall projector. It shows current pairings and top standings
-                side-by-side and updates automatically via Supabase Realtime.
+                Click <strong>Presentation</strong> on the public page to open{' '}
+                <code>/t/&lt;slug&gt;/display</code> on a hall projector. It cycles through matchups,
+                boards, standings and the schedule, and updates live. Use the arrow keys to move,
+                Space to pause and F for full screen.
               </p>
             </Card>
           </div>

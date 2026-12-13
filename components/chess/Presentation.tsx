@@ -1,0 +1,488 @@
+'use client';
+
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import Link from 'next/link';
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  MaximizeIcon,
+  MinimizeIcon,
+  PauseIcon,
+  PlayIcon,
+  XIcon,
+} from 'lucide-react';
+import { Button, buttonVariants } from '@/components/ui/button';
+import type { TeamStandingRow } from '@/lib/formats/teamSwiss';
+import type { GameResult } from '@/types/database';
+import { cn } from '@/lib/utils';
+import type { PublicBoardItem, PublicRoundItem } from './PublicPairings';
+import { affiliationLabel, type PublicTeam } from './PublicTeamMatches';
+import { RealtimeListener } from './RealtimeListener';
+import { groupTeamMatches, matchScore, type TeamMatch } from './TeamMatchCard';
+
+interface PlayerRow {
+  id: string;
+  rank: number;
+  name: string;
+  score: number;
+  wins: number;
+  draws: number;
+  losses: number;
+}
+
+interface Props {
+  tournament: {
+    id: string;
+    slug: string;
+    name: string;
+    venue: string | null;
+    timeControl: string | null;
+    totalRounds: number;
+    headline: string;
+    announcement: string;
+    events: { id: string; date: string; time: string; title: string }[];
+  };
+  rounds: PublicRoundItem[];
+  teams: PublicTeam[] | null;
+  teamByPlayer: Record<string, string>;
+  teamStandings: TeamStandingRow[];
+  playerStandings: PlayerRow[];
+}
+
+type Section = 'Welcome' | 'Matchups' | 'Boards' | 'Team standings' | 'Top players' | 'Schedule';
+
+interface Slide {
+  section: Section;
+  title: string;
+  body: ReactNode;
+}
+
+const chunk = <T,>(list: T[], size: number) =>
+  Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, i * size + size));
+
+const points = (n: number) => (n % 1 ? `${Math.floor(n) || ''}½` : String(n));
+const page = (i: number, total: number) => (total > 1 ? ` (${i + 1}/${total})` : '');
+
+/** The result as read from the left-hand player. */
+function resultText(result: GameResult, leftIsWhite: boolean) {
+  if (result === 'draw') return '½ – ½';
+  if (result === 'double_forfeit') return '0 – 0';
+  const whiteWon = result === 'white_win' || result === 'black_forfeit_win';
+  if (!whiteWon && result !== 'black_win' && result !== 'white_forfeit_win') return 'vs';
+  return whiteWon === leftIsWhite ? '1 – 0' : '0 – 1';
+}
+
+function Piece({ white }: { white: boolean }) {
+  return (
+    <span
+      aria-label={white ? 'White' : 'Black'}
+      className={cn(
+        'inline-block size-[2vh] shrink-0 rounded-sm border-2',
+        white ? 'border-foreground/50 bg-white' : 'border-foreground bg-neutral-900'
+      )}
+    />
+  );
+}
+
+/** Rows share the screen height, so every slide fits a projector without scrolling. */
+function Rows({ children, size }: { children: ReactNode; size: number }) {
+  return (
+    <div className="grid h-full min-h-0 gap-[1.2vh]" style={{ gridTemplateRows: `repeat(${size}, minmax(0, 1fr))` }}>
+      {children}
+    </div>
+  );
+}
+
+const ROW = 'grid min-h-0 items-center gap-[2vw] rounded-xl border bg-card px-[2vw]';
+
+export function Presentation({ tournament, rounds, teams, teamByPlayer, teamStandings, playerStandings }: Props) {
+  const latest = rounds[rounds.length - 1]?.number ?? 0;
+  const [picked, setPicked] = useState<number | null>(null);
+  const round = rounds.find((r) => r.number === (picked ?? latest)) ?? rounds[rounds.length - 1];
+  const [index, setIndex] = useState(0);
+  const [playing, setPlaying] = useState(true);
+  const [seconds, setSeconds] = useState(12);
+  const [off, setOff] = useState<Section[]>([]);
+  const [full, setFull] = useState(false);
+  const [idle, setIdle] = useState(false);
+
+  const teamById = new Map((teams ?? []).map((t) => [t.id, t]));
+  const teamTitle = (id: string | null) => {
+    const t = id ? teamById.get(id) : undefined;
+    return t ? `${t.flag ? `${t.flag} ` : ''}${t.name}` : 'Unknown team';
+  };
+
+  const slides: Slide[] = [
+    {
+      section: 'Welcome',
+      title: '',
+      body: (
+        <div className="flex h-full flex-col items-center justify-center gap-[3vh] text-center">
+          <h2 className="text-[8vh] font-extrabold leading-tight tracking-tight">{tournament.name}</h2>
+          <p className="text-[3.5vh] text-muted-foreground">
+            {[tournament.venue, tournament.timeControl].filter(Boolean).join(' · ')}
+          </p>
+          {round && (
+            <p className="rounded-full bg-primary px-[3vw] py-[1vh] text-[4vh] font-bold text-primary-foreground">
+              Round {round.number} of {tournament.totalRounds}
+            </p>
+          )}
+          {tournament.headline && <p className="text-[4vh] font-semibold">{tournament.headline}</p>}
+          {tournament.announcement && (
+            <p className="max-w-[70vw] whitespace-pre-line text-[2.8vh] text-muted-foreground">
+              {tournament.announcement}
+            </p>
+          )}
+        </div>
+      ),
+    },
+  ];
+
+  if (round && teams) {
+    const games = new Map<string, PublicBoardItem>(round.games.map((g) => [g.id, g]));
+    const matches: TeamMatch[] = groupTeamMatches(
+      round.games.map((g) => ({
+        ...g,
+        whitePlayer: { name: g.whiteName },
+        blackPlayer: g.blackName ? { name: g.blackName } : undefined,
+      })) as any,
+      (id) => teamByPlayer[id]
+    );
+    const score = (m: TeamMatch) => {
+      if (!m.teamB) return 'Bye';
+      const { left, right, decided } = matchScore(m);
+      return decided ? `${points(left)} – ${points(right)}` : 'vs';
+    };
+
+    chunk(matches, 6).forEach((group, i, all) =>
+      slides.push({
+        section: 'Matchups',
+        title: `Round ${round.number} matchups${page(i, all.length)}`,
+        body: (
+          <Rows size={6}>
+            {group.map((m) => (
+              <div key={m.key} className={cn(ROW, 'grid-cols-[1fr_14vw_1fr]')}>
+                {[m.teamA, null, m.teamB].map((id, at) =>
+                  at === 1 ? (
+                    <span key="score" className="rounded-lg bg-muted py-[0.5vh] text-center text-[4vh] font-extrabold tabular-nums">
+                      {score(m)}
+                    </span>
+                  ) : id ? (
+                    <span key={id} className={cn('min-w-0', at === 0 && 'text-right')}>
+                      <span className="block truncate text-[3.4vh] font-bold">{teamTitle(id)}</span>
+                      <span className="block truncate text-[2vh] text-muted-foreground">
+                        {affiliationLabel(teamById.get(id))}
+                      </span>
+                    </span>
+                  ) : (
+                    <span key="none" />
+                  )
+                )}
+              </div>
+            ))}
+          </Rows>
+        ),
+      })
+    );
+
+    chunk(matches, 2).forEach((group, i, all) =>
+      slides.push({
+        section: 'Boards',
+        title: `Round ${round.number} boards${page(i, all.length)}`,
+        body: (
+          <Rows size={2}>
+            {group.map((m) => (
+              <div key={m.key} className="flex min-h-0 flex-col rounded-xl border bg-card">
+                <div className="grid grid-cols-[1fr_14vw_1fr] items-center gap-[2vw] border-b px-[2vw] py-[1vh] text-[3vh] font-bold">
+                  <span className="truncate text-right">{teamTitle(m.teamA)}</span>
+                  <span className="text-center tabular-nums">{score(m)}</span>
+                  <span className="truncate">{m.teamB ? teamTitle(m.teamB) : ''}</span>
+                </div>
+                <div className="flex min-h-0 flex-1 flex-col justify-evenly">
+                  {m.boards.map((b) => (
+                    <div key={b.game.id} className="grid grid-cols-[1fr_14vw_1fr] items-center gap-[2vw] px-[2vw] text-[2.5vh]">
+                      <span className="flex min-w-0 items-center justify-end gap-[0.8vw]">
+                        <span className="truncate">{b.leftName ?? 'No player'}</span>
+                        <Piece white={b.leftIsWhite} />
+                      </span>
+                      <span className="text-center font-semibold tabular-nums">
+                        {b.rightName && !b.walkover
+                          ? resultText(games.get(b.game.id)!.result, b.leftIsWhite)
+                          : 'bye'}
+                      </span>
+                      <span className="flex min-w-0 items-center gap-[0.8vw]">
+                        <Piece white={!b.leftIsWhite} />
+                        <span className="truncate">{b.rightName ?? 'No player'}</span>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </Rows>
+        ),
+      })
+    );
+  } else if (round) {
+    chunk(round.games, 8).forEach((group, i, all) =>
+      slides.push({
+        section: 'Matchups',
+        title: `Round ${round.number} pairings${page(i, all.length)}`,
+        body: (
+          <Rows size={8}>
+            {group.map((g) => (
+              <div key={g.id} className={cn(ROW, 'grid-cols-[5vw_1fr_12vw_1fr] text-[3vh]')}>
+                <span className="font-bold tabular-nums text-muted-foreground">{g.board}</span>
+                <span className="flex min-w-0 items-center justify-end gap-[0.8vw]">
+                  <span className="truncate font-semibold">{g.whiteName}</span>
+                  <Piece white />
+                </span>
+                <span className="text-center font-bold tabular-nums">
+                  {g.blackId ? resultText(g.result, true) : 'bye'}
+                </span>
+                <span className="flex min-w-0 items-center gap-[0.8vw]">
+                  {g.blackId && <Piece white={false} />}
+                  <span className="truncate font-semibold">{g.blackName ?? ''}</span>
+                </span>
+              </div>
+            ))}
+          </Rows>
+        ),
+      })
+    );
+  }
+
+  const table = (
+    rows: { id: string; rank: number; name: string; detail?: string; cells: (string | number)[] }[],
+    labels: string[]
+  ) => {
+    const cols = `6vw minmax(0,1fr) repeat(${labels.length}, 10vw)`;
+    return (
+      <div className="flex h-full min-h-0 flex-col gap-[1vh]">
+        <div className="grid gap-[1vw] px-[2vw] text-[2vh] font-semibold uppercase text-muted-foreground" style={{ gridTemplateColumns: cols }}>
+          <span>#</span>
+          <span>Name</span>
+          {labels.map((l) => (
+            <span key={l} className="text-center">{l}</span>
+          ))}
+        </div>
+        <div className="min-h-0 flex-1">
+          <Rows size={10}>
+            {rows.map((r) => (
+              <div
+                key={r.id}
+                className={cn('grid min-h-0 items-center gap-[1vw] rounded-lg border bg-card px-[2vw] text-[3vh] tabular-nums', r.rank === 1 && 'border-primary bg-primary/10')}
+                style={{ gridTemplateColumns: cols }}
+              >
+                <span className="font-extrabold">{r.rank}</span>
+                <span className="flex min-w-0 items-baseline gap-[1vw]">
+                  <span className="truncate font-semibold">{r.name}</span>
+                  <span className="truncate text-[2vh] text-muted-foreground">{r.detail}</span>
+                </span>
+                {r.cells.map((c, i) => (
+                  <span key={i} className={cn('text-center', i === r.cells.length - 1 && 'font-extrabold')}>{c}</span>
+                ))}
+              </div>
+            ))}
+          </Rows>
+        </div>
+      </div>
+    );
+  };
+
+  chunk(teamStandings, 10).forEach((group, i, all) =>
+    slides.push({
+      section: 'Team standings',
+      title: `Team standings${page(i, all.length)}`,
+      body: table(
+        group.map((t) => ({
+          id: t.teamId,
+          rank: t.rank,
+          name: teamTitle(t.teamId),
+          detail: affiliationLabel(teamById.get(t.teamId)),
+          cells: [t.matchWins, t.matchDraws, t.matchLosses, points(t.gamePoints), points(t.matchPoints)],
+        })),
+        ['Won', 'Drawn', 'Lost', 'Board pts', 'Match pts']
+      ),
+    })
+  );
+
+  chunk(playerStandings, 10).forEach((group, i, all) =>
+    slides.push({
+      section: 'Top players',
+      title: `Top players${page(i, all.length)}`,
+      body: table(
+        group.map((p) => ({
+          id: p.id,
+          rank: p.rank,
+          name: p.name,
+          detail: teams ? teamById.get(teamByPlayer[p.id])?.name : undefined,
+          cells: [p.wins, p.draws, p.losses, points(p.score)],
+        })),
+        ['Won', 'Drawn', 'Lost', 'Points']
+      ),
+    })
+  );
+
+  chunk(tournament.events, 8).forEach((group, i, all) =>
+    slides.push({
+      section: 'Schedule',
+      title: `Schedule${page(i, all.length)}`,
+      body: (
+        <Rows size={8}>
+          {group.map((e) => (
+            <div key={e.id} className={cn(ROW, 'grid-cols-[22vw_1fr] text-[3.4vh]')}>
+              <span className="tabular-nums text-muted-foreground">{e.date} {e.time}</span>
+              <span className="truncate font-semibold">{e.title}</span>
+            </div>
+          ))}
+        </Rows>
+      ),
+    })
+  );
+
+  const sections = Array.from(new Set(slides.map((s) => s.section)));
+  const shown = slides.filter((s) => !off.includes(s.section));
+  const count = shown.length;
+  const at = count ? index % count : 0;
+  const slide = shown[at];
+
+  const go = useCallback((step: number) => setIndex((i) => (count ? ((i % count) + step + count) % count : 0)), [count]);
+
+  const toggleFull = useCallback(() => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void document.documentElement.requestFullscreen?.();
+  }, []);
+
+  useEffect(() => {
+    if (!playing || count < 2) return;
+    const timer = setTimeout(() => go(1), seconds * 1000);
+    return () => clearTimeout(timer);
+  }, [playing, seconds, at, count, go]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      // A focused control keeps its own keys.
+      if ((e.target as HTMLElement).closest('button, select, a')) return;
+      if (e.key === 'ArrowRight' || e.key === 'PageDown') go(1);
+      else if (e.key === 'ArrowLeft' || e.key === 'PageUp') go(-1);
+      else if (e.key === ' ') {
+        e.preventDefault();
+        setPlaying((p) => !p);
+      } else if (e.key.toLowerCase() === 'f') toggleFull();
+    };
+    const onFull = () => setFull(!!document.fullscreenElement);
+    window.addEventListener('keydown', onKey);
+    document.addEventListener('fullscreenchange', onFull);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.removeEventListener('fullscreenchange', onFull);
+    };
+  }, [go, toggleFull]);
+
+  // In full screen the controls get out of the way until the mouse moves.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const wake = () => {
+      setIdle(false);
+      clearTimeout(timer);
+      timer = setTimeout(() => setIdle(true), 4000);
+    };
+    wake();
+    window.addEventListener('mousemove', wake);
+    window.addEventListener('keydown', wake);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('mousemove', wake);
+      window.removeEventListener('keydown', wake);
+    };
+  }, []);
+
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col bg-background">
+      <header className="flex items-baseline justify-between gap-4 px-[3vw] pt-[2vh]">
+        <h1 className="truncate text-[4vh] font-extrabold tracking-tight">{slide?.title}</h1>
+        {slide?.section !== 'Welcome' && (
+          <p className="shrink-0 text-[2.2vh] text-muted-foreground">{tournament.name}</p>
+        )}
+      </header>
+
+      <main className="min-h-0 flex-1 px-[3vw] py-[2vh]" aria-live="polite">
+        {slide ? slide.body : <p className="text-[3vh] text-muted-foreground">Choose at least one section to show.</p>}
+      </main>
+
+      <div className="h-1 bg-muted">
+        <div className="h-full bg-primary" style={{ width: count ? `${((at + 1) / count) * 100}%` : 0 }} />
+      </div>
+
+      <nav
+        aria-label="Presentation controls"
+        className={cn(
+          'flex flex-wrap items-center gap-2 px-4 py-2 transition-opacity focus-within:opacity-100',
+          full && idle && 'opacity-0'
+        )}
+      >
+        <Button variant="outline" size="icon-sm" onClick={() => go(-1)} aria-label="Previous slide">
+          <ChevronLeftIcon />
+        </Button>
+        <Button size="icon-sm" onClick={() => setPlaying((p) => !p)} aria-label={playing ? 'Pause' : 'Play'}>
+          {playing ? <PauseIcon /> : <PlayIcon />}
+        </Button>
+        <Button variant="outline" size="icon-sm" onClick={() => go(1)} aria-label="Next slide">
+          <ChevronRightIcon />
+        </Button>
+        <span className="text-xs tabular-nums text-muted-foreground">
+          {count ? at + 1 : 0} / {count}
+        </span>
+
+        {sections.map((s) => (
+          <Button
+            key={s}
+            variant={off.includes(s) ? 'ghost' : 'secondary'}
+            size="sm"
+            aria-pressed={!off.includes(s)}
+            onClick={() => {
+              setOff((o) => (o.includes(s) ? o.filter((x) => x !== s) : [...o, s]));
+              setIndex(0);
+            }}
+          >
+            {s}
+          </Button>
+        ))}
+
+        <div className="ml-auto flex items-center gap-2">
+          {rounds.length > 1 && (
+            <select
+              aria-label="Round to present"
+              className="h-8 rounded-md border bg-background px-2 text-sm"
+              value={round?.number}
+              onChange={(e) => setPicked(Number(e.target.value) === latest ? null : Number(e.target.value))}
+            >
+              {rounds.map((r) => (
+                <option key={r.number} value={r.number}>Round {r.number}</option>
+              ))}
+            </select>
+          )}
+          <select
+            aria-label="Seconds per slide"
+            className="h-8 rounded-md border bg-background px-2 text-sm"
+            value={seconds}
+            onChange={(e) => setSeconds(Number(e.target.value))}
+          >
+            {[8, 12, 20, 30].map((n) => (
+              <option key={n} value={n}>{n}s</option>
+            ))}
+          </select>
+          <RealtimeListener tournamentId={tournament.id} />
+          <Button variant="outline" size="sm" onClick={toggleFull}>
+            {full ? <MinimizeIcon /> : <MaximizeIcon />}
+            {full ? 'Exit full screen' : 'Full screen'}
+          </Button>
+          <Link href={`/t/${tournament.slug}`} className={buttonVariants({ variant: 'ghost', size: 'icon-sm' })} aria-label="Close presentation">
+            <XIcon />
+          </Link>
+        </div>
+      </nav>
+    </div>
+  );
+}

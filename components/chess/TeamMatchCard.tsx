@@ -241,16 +241,16 @@ export function TeamMatchCard({ match, index, teamName, disabled, readOnly, onSe
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="grid w-full grid-cols-[2rem_1fr_auto_1fr_auto] items-center gap-3 px-4 py-3 text-left hover:bg-muted/40 sm:grid-cols-[2rem_1fr_auto_1fr_9rem_1.5rem]"
+        className="grid w-full grid-cols-[1.25rem_minmax(0,1fr)_auto_minmax(0,1fr)_1rem] items-center gap-2 px-3 py-3 text-left text-sm hover:bg-muted/40 sm:grid-cols-[2rem_1fr_auto_1fr_9rem_1.5rem] sm:gap-3 sm:px-4 sm:text-base"
       >
         <span className="text-xs tabular-nums text-muted-foreground">{index ?? ''}</span>
-        <span className={cn('truncate text-right font-semibold', leftWins && 'text-primary')}>
+        <span className={cn('break-words text-right font-semibold leading-tight sm:truncate', leftWins && 'text-primary')}>
           {teamName(match.teamA)}
         </span>
-        <span className="min-w-16 rounded-md bg-muted px-2 py-0.5 text-center font-bold tabular-nums">
+        <span className="min-w-14 rounded-md bg-muted px-2 py-0.5 text-center font-bold tabular-nums sm:min-w-16">
           {decided === 0 ? 'vs' : `${fmt(left)} – ${fmt(right)}`}
         </span>
-        <span className={cn('truncate font-semibold', rightWins && 'text-primary')}>
+        <span className={cn('break-words font-semibold leading-tight sm:truncate', rightWins && 'text-primary')}>
           {teamName(match.teamB)}
         </span>
         <Badge

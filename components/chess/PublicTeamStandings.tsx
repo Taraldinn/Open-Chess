@@ -77,8 +77,21 @@ export function PublicTeamStandings({ standings, teams, rounds, results }: Props
           <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
             <tr>
               {['#', 'Team', played.length ? `Round 1 → ${played[played.length - 1]}` : 'Rounds', 'Won', 'Drawn', 'Lost', 'Match pts', 'Board pts', 'Buchholz'].map((h) => (
-                <th key={h} className="whitespace-nowrap px-3 py-2 font-medium">
-                  {h}
+                <th
+                  key={h}
+                  className={cn(
+                    'whitespace-nowrap px-2 py-2 font-medium sm:px-3',
+                    ['Won', 'Drawn', 'Lost', 'Board pts', 'Buchholz'].includes(h) && 'hidden sm:table-cell'
+                  )}
+                >
+                  {h === 'Match pts' ? (
+                    <>
+                      <span className="sm:hidden">Pts</span>
+                      <span className="hidden sm:inline">{h}</span>
+                    </>
+                  ) : (
+                    h
+                  )}
                 </th>
               ))}
             </tr>
@@ -90,8 +103,8 @@ export function PublicTeamStandings({ standings, teams, rounds, results }: Props
               return (
                 <Fragment key={row.teamId}>
                   <tr className={cn('hover:bg-muted/30', row.rank === 1 && 'bg-primary/[0.05]')}>
-                    <td className="px-3 py-2 font-semibold">{row.rank}</td>
-                    <td className="px-3 py-2">
+                    <td className="px-2 py-2 font-semibold sm:px-3">{row.rank}</td>
+                    <td className="px-2 py-2 sm:px-3">
                       <button
                         type="button"
                         aria-expanded={isOpen}
@@ -105,8 +118,8 @@ export function PublicTeamStandings({ standings, teams, rounds, results }: Props
                         <ChevronDownIcon className={cn('size-3.5 shrink-0 text-muted-foreground', isOpen && 'rotate-180')} />
                       </button>
                     </td>
-                    <td className="px-3 py-2">
-                      <span className="flex gap-1">
+                    <td className="px-2 py-2 sm:px-3">
+                      <span className="flex gap-0.5 sm:gap-1">
                         {played.map((r) => {
                           const m = results[r][row.teamId];
                           if (!m) return <span key={r} className="inline-block size-6 text-center">–</span>;
@@ -115,12 +128,12 @@ export function PublicTeamStandings({ standings, teams, rounds, results }: Props
                         })}
                       </span>
                     </td>
-                    <td className="px-3 py-2 font-semibold text-emerald-700 dark:text-emerald-400">{row.matchWins}</td>
-                    <td className="px-3 py-2">{row.matchDraws}</td>
-                    <td className="px-3 py-2 font-semibold text-rose-700 dark:text-rose-400">{row.matchLosses}</td>
-                    <td className="px-3 py-2 text-base font-bold">{points(row.matchPoints)}</td>
-                    <td className="px-3 py-2">{points(row.gamePoints)}</td>
-                    <td className="px-3 py-2">{points(row.teamBuchholz)}</td>
+                    <td className="hidden px-3 py-2 sm:table-cell font-semibold text-emerald-700 dark:text-emerald-400">{row.matchWins}</td>
+                    <td className="hidden px-3 py-2 sm:table-cell">{row.matchDraws}</td>
+                    <td className="hidden px-3 py-2 sm:table-cell font-semibold text-rose-700 dark:text-rose-400">{row.matchLosses}</td>
+                    <td className="px-2 py-2 text-base font-bold sm:px-3">{points(row.matchPoints)}</td>
+                    <td className="hidden px-3 py-2 sm:table-cell">{points(row.gamePoints)}</td>
+                    <td className="hidden px-3 py-2 sm:table-cell">{points(row.teamBuchholz)}</td>
                   </tr>
                   {isOpen && (
                     <tr className="bg-muted/20">
@@ -158,7 +171,7 @@ export function PublicTeamStandings({ standings, teams, rounds, results }: Props
         <div className="border-t p-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-semibold">Who beat whom</h3>
-            <Tabs value={String(shownRound)} onValueChange={(v) => v && setRound(Number(v))}>
+            <Tabs className="max-w-full overflow-x-auto" value={String(shownRound)} onValueChange={(v) => v && setRound(Number(v))}>
               <TabsList>
                 {played.map((r) => (
                   <TabsTrigger key={r} value={String(r)} className="px-3 tabular-nums">

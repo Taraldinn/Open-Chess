@@ -8,11 +8,11 @@ import {
   CircleIcon,
   ExternalLinkIcon,
   LayoutDashboardIcon,
-  MenuIcon,
+  PanelLeftIcon,
   Settings2Icon,
   TrophyIcon,
-  XIcon,
 } from 'lucide-react';
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 
 export interface SidebarRound {
@@ -55,7 +55,7 @@ function Group({
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         className={cn(
-          'flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium hover:bg-sidebar-accent',
+          'flex w-full items-center gap-2.5 rounded-md px-3 py-3 text-sm font-medium hover:bg-sidebar-accent lg:py-2',
           defaultOpen && 'text-foreground'
         )}
       >
@@ -85,7 +85,7 @@ function Item({
         href={href}
         target={external ? '_blank' : undefined}
         className={cn(
-          'flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm text-muted-foreground hover:bg-sidebar-accent hover:text-foreground',
+          'flex items-center gap-1.5 rounded-md px-2.5 py-2.5 text-sm text-muted-foreground hover:bg-sidebar-accent hover:text-foreground lg:py-1.5',
           active && 'bg-sidebar-accent font-medium text-foreground'
         )}
       >
@@ -114,6 +114,12 @@ export function ManageSidebar({ slug, name, isTeam, rounds, currentRound, totalR
     { href: `${base}/notices`, label: 'Notices' },
   ];
   const inSetup = setupItems.some((i) => under(i.href));
+  const roundMatch = pathname.match(/\/rounds\/(\d+)(?:\/(\w+))?/);
+  const here = roundMatch
+    ? `Round ${roundMatch[1]}${roundMatch[2] ? ` · ${roundMatch[2][0].toUpperCase()}${roundMatch[2].slice(1)}` : ''}`
+    : under(`${base}/standings`)
+      ? 'Standings'
+      : (setupItems.find((i) => under(i.href))?.label ?? 'Overview');
 
   // Show every drawn round, plus the next one so the organiser can see what is coming.
   const byNumber = new Map(rounds.map((r) => [r.number, r]));
@@ -128,7 +134,7 @@ export function ManageSidebar({ slug, name, isTeam, rounds, currentRound, totalR
           <Link
             href={base}
             className={cn(
-              'flex items-center gap-2.5 rounded-md px-3 py-2 font-medium hover:bg-sidebar-accent',
+              'flex items-center gap-2.5 rounded-md px-3 py-3 font-medium hover:bg-sidebar-accent lg:py-2',
               is(base) && 'bg-sidebar-accent'
             )}
           >
@@ -141,7 +147,7 @@ export function ManageSidebar({ slug, name, isTeam, rounds, currentRound, totalR
           <Link
             href={`${base}/standings`}
             className={cn(
-              'flex items-center gap-2.5 rounded-md px-3 py-2 font-medium hover:bg-sidebar-accent',
+              'flex items-center gap-2.5 rounded-md px-3 py-3 font-medium hover:bg-sidebar-accent lg:py-2',
               under(`${base}/standings`) && 'bg-sidebar-accent'
             )}
           >
@@ -191,7 +197,7 @@ export function ManageSidebar({ slug, name, isTeam, rounds, currentRound, totalR
           <Link
             href={`/t/${slug}`}
             target="_blank"
-            className="flex items-center gap-2.5 rounded-md px-3 py-2 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+            className="flex items-center gap-2.5 rounded-md px-3 py-3 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground lg:py-2"
           >
             <ExternalLinkIcon className="size-4" />
             Public area
@@ -203,24 +209,37 @@ export function ManageSidebar({ slug, name, isTeam, rounds, currentRound, totalR
 
   return (
     <>
-      {/* Mobile: a bar with a menu button */}
-      <div className="sticky top-14 z-20 flex items-center gap-2 border-b bg-background px-4 py-2 lg:hidden">
-        <button
-          type="button"
-          onClick={() => setMobileOpen((o) => !o)}
-          className="flex items-center gap-2 rounded-md px-2 py-1 text-sm font-medium hover:bg-muted"
-          aria-expanded={mobileOpen}
-        >
-          {mobileOpen ? <XIcon className="size-4" /> : <MenuIcon className="size-4" />}
-          Menu
-        </button>
-        <span className="truncate text-sm text-muted-foreground">{name}</span>
+      {/* Mobile: the current page, and a drawer with the whole menu */}
+      <div className="sticky top-14 z-20 border-b bg-background px-3 py-2 lg:hidden">
+        <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+          <SheetTrigger
+            render={
+              <button
+                type="button"
+                className="flex h-11 w-full items-center gap-3 rounded-lg border bg-sidebar px-3 text-sm"
+              />
+            }
+          >
+            <PanelLeftIcon className="size-4 shrink-0" />
+            <span className="truncate font-semibold">{here}</span>
+            <span className="ml-auto shrink-0 text-muted-foreground">Tournament menu</span>
+          </SheetTrigger>
+          <SheetContent side="left" className="gap-0 data-[side=left]:w-[85%] data-[side=left]:max-w-xs">
+            <SheetHeader className="border-b pr-12">
+              <SheetTitle className="truncate">{name}</SheetTitle>
+            </SheetHeader>
+            {/* Only following a link closes the drawer; opening a group must not. */}
+            <div
+              className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-6"
+              onClick={(e) => {
+                if ((e.target as HTMLElement).closest('a')) setMobileOpen(false);
+              }}
+            >
+              {nav}
+            </div>
+          </SheetContent>
+        </Sheet>
       </div>
-      {mobileOpen && (
-        <div className="border-b bg-sidebar lg:hidden" onClick={() => setMobileOpen(false)}>
-          {nav}
-        </div>
-      )}
 
       {/* Desktop: fixed-width column */}
       <aside className="hidden w-56 shrink-0 border-r bg-sidebar lg:block">
