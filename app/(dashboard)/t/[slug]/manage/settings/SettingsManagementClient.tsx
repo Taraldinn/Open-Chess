@@ -805,7 +805,7 @@ export function SettingsManagementClient({
               id="settings-homepage-staff"
               value={staff}
               onChange={(e) => setStaff(e.target.value)}
-              placeholder={'One per line, e.g.\nMd. Rahim - Chief Arbiter'}
+              placeholder={'Arbiters:\nMd. Rahim - Chief Arbiter\nOne person per line; a line ending with ":" starts a group.'}
               rows={3}
             />
           </div>

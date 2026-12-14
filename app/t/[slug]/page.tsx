@@ -9,7 +9,7 @@ import { PublicPageClient } from './PublicPageClient';
 
 interface Props {
   params: Promise<{ slug: string }>;
-  searchParams?: Promise<{ tab?: string; round?: string }>;
+  searchParams?: Promise<{ tab?: string }>;
 }
 
 export default async function PublicTournamentPage({ params, searchParams }: Props) {
@@ -57,7 +57,6 @@ export default async function PublicTournamentPage({ params, searchParams }: Pro
         }
       }
       initialTab={resolvedSearchParams.tab}
-      initialRound={Number(resolvedSearchParams.round) || null}
       isAdmin={isAdmin}
       homepageEnabled={homepageEnabled}
     />

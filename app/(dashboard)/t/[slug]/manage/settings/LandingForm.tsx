@@ -77,7 +77,7 @@ export function LandingForm({ tournamentId, slug, initial }: Props) {
         <span>
           <span className="block font-medium">Show only my content on the overview</span>
           <span className="block text-xs text-muted-foreground">
-            Hides the announcement and champion blocks there. The menu stays.
+            Hides the automatic leaders and latest boards there. The other tabs stay.
           </span>
         </span>
         <Switch checked={page.onlyContent} onCheckedChange={(onlyContent) => set({ onlyContent })} />
