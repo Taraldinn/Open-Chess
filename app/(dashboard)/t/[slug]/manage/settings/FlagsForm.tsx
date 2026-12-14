@@ -8,7 +8,7 @@ import { updateFeatureFlagsAction } from '@/lib/actions/configuration';
 import { notify } from '@/lib/notify';
 
 export interface FlagOption {
-  key: 'publicDraws' | 'publicResults' | 'publicStandings' | 'publicParticipants' | 'autoRoundEmails';
+  key: 'publicDraws' | 'publicResults' | 'publicStandings' | 'publicParticipants' | 'publicPlayerStandings' | 'autoRoundEmails';
   label: string;
   help: string;
   value: boolean;

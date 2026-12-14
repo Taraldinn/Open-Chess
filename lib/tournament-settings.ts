@@ -46,6 +46,7 @@ function normalizePublicHomepage(
     schedule: normalizeOptionalText(config.schedule) ?? undefined,
     prizes: normalizeOptionalText(config.prizes) ?? undefined,
     contact: normalizeOptionalText(config.contact) ?? undefined,
+    staff: normalizeOptionalText(config.staff) ?? undefined,
   };
 }
 

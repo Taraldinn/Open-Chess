@@ -9,7 +9,7 @@ import { PublicPageClient } from './PublicPageClient';
 
 interface Props {
   params: Promise<{ slug: string }>;
-  searchParams?: Promise<{ tab?: string }>;
+  searchParams?: Promise<{ tab?: string; round?: string }>;
 }
 
 export default async function PublicTournamentPage({ params, searchParams }: Props) {
@@ -32,8 +32,10 @@ export default async function PublicTournamentPage({ params, searchParams }: Pro
 
   // Organizers see everything; visitors see what Configuration > Public features allows.
   const shown = isAdmin
-    ? { draws: true, results: true, standings: true, participants: true }
+    ? { draws: true, results: true, standings: true, participants: true, playerStandings: true }
     : publicFeatures(tournament.settings);
+  // Individual events have one tab; team events release the player tab on its own.
+  const playerTab = team ? shown.playerStandings : shown.standings;
   const hideResult = <T extends { result: any }>(g: T): T =>
     shown.results ? g : { ...g, result: 'unplayed' };
 
@@ -44,8 +46,8 @@ export default async function PublicTournamentPage({ params, searchParams }: Pro
       players={players}
       allGames={shown.draws ? allGames.map(hideResult) : []}
       publicRounds={shown.draws ? publicRounds.map((r) => ({ ...r, games: r.games.map(hideResult) })) : []}
-      standings={shown.standings ? standings : []}
-      visible={shown}
+      standings={playerTab ? standings : []}
+      visible={{ ...shown, playerStandings: playerTab }}
       team={
         team && {
           ...team,
@@ -55,6 +57,7 @@ export default async function PublicTournamentPage({ params, searchParams }: Pro
         }
       }
       initialTab={resolvedSearchParams.tab}
+      initialRound={Number(resolvedSearchParams.round) || null}
       isAdmin={isAdmin}
       homepageEnabled={homepageEnabled}
     />

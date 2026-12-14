@@ -2,6 +2,7 @@
 
 import { Fragment, useState } from 'react';
 import { ChevronDownIcon, TrophyIcon } from 'lucide-react';
+import { Input } from '@/components/ui/input';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { TeamStandingRow } from '@/lib/formats/teamSwiss';
 import type { TeamRoundResult } from '@/lib/teamRoundResults';
@@ -26,6 +27,8 @@ function outcomeOf(m: TeamRoundCell): Outcome {
   return m.own > m.other ? 'won' : 'lost';
 }
 
+type SortKey = 'rank' | 'team' | 'matchWins' | 'matchPoints' | 'gamePoints' | 'teamBuchholz';
+
 const points = (n: number) => (n % 1 ? `${Math.floor(n) || ''}½` : String(n));
 const score = (m: TeamRoundCell) => (m.decided ? `${points(m.own)} – ${points(m.other)}` : 'vs');
 
@@ -35,15 +38,49 @@ export function PublicTeamStandings({ standings, teams, rounds, results }: Props
   const [open, setOpen] = useState<string | null>(null);
   const [round, setRound] = useState<number | null>(null);
   const shownRound = round ?? played[played.length - 1];
+  const [find, setFind] = useState('');
+  const [sort, setSort] = useState<SortKey>('rank');
 
   if (standings.length === 0) {
     return <p className="p-6 text-center text-sm text-muted-foreground">No standings yet.</p>;
   }
 
+  const head = (label: string, key: SortKey, className?: string) => (
+    <th
+      aria-sort={sort === key ? (key === 'rank' || key === 'team' ? 'ascending' : 'descending') : undefined}
+      className={cn('whitespace-nowrap px-2 py-2 font-medium sm:px-3', className)}
+    >
+      <button type="button" onClick={() => setSort(key)} className={cn(sort === key && 'text-foreground underline underline-offset-4')}>
+        {label}
+      </button>
+    </th>
+  );
+
   const name = (id: string) => {
     const t = teamById.get(id);
     return t ? `${t.flag ? `${t.flag} ` : ''}${t.name}` : 'Unknown team';
   };
+
+  // Teams level on everything share a rank, shown as "2=".
+  const level = (a: TeamStandingRow, b: TeamStandingRow) =>
+    a.matchPoints === b.matchPoints && a.gamePoints === b.gamePoints && a.teamBuchholz === b.teamBuchholz;
+  const rankLabel = (row: TeamStandingRow) => {
+    const tied = standings.filter((other) => level(other, row));
+    return tied.length > 1 ? `${tied[0].rank}=` : String(row.rank);
+  };
+  const q = find.trim().toLowerCase();
+  const rows = standings
+    .filter((row) => {
+      const t = teamById.get(row.teamId);
+      return !q || [row.teamName, t?.club, t?.institute].some((w) => w?.toLowerCase().includes(q));
+    })
+    .sort((a, b) =>
+      sort === 'team'
+        ? a.teamName.localeCompare(b.teamName)
+        : sort === 'rank'
+          ? a.rank - b.rank
+          : b[sort] - a[sort] || a.rank - b.rank
+    );
 
   // Each match once, the winner written first.
   const seen = new Set<string>();
@@ -72,38 +109,41 @@ export function PublicTeamStandings({ standings, teams, rounds, results }: Props
         </span>
         <span>Tap a team to see who they played.</span>
       </p>
+      <div className="border-b px-4 py-2.5">
+        <Input
+          value={find}
+          onChange={(e) => setFind(e.target.value)}
+          placeholder="Find in table"
+          aria-label="Find a team, club or institute"
+          className="h-9 sm:max-w-xs"
+        />
+      </div>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
-          <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
+          <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
             <tr>
-              {['#', 'Team', played.length ? `Round 1 → ${played[played.length - 1]}` : 'Rounds', 'Won', 'Drawn', 'Lost', 'Match pts', 'Board pts', 'Buchholz'].map((h) => (
-                <th
-                  key={h}
-                  className={cn(
-                    'whitespace-nowrap px-2 py-2 font-medium sm:px-3',
-                    ['Won', 'Drawn', 'Lost', 'Board pts', 'Buchholz'].includes(h) && 'hidden sm:table-cell'
-                  )}
-                >
-                  {h === 'Match pts' ? (
-                    <>
-                      <span className="sm:hidden">Pts</span>
-                      <span className="hidden sm:inline">{h}</span>
-                    </>
-                  ) : (
-                    h
-                  )}
+              {head('#', 'rank')}
+              {head('Team', 'team')}
+              {head('Wins', 'matchWins', 'hidden sm:table-cell')}
+              {head('Match pts', 'matchPoints')}
+              <th className="px-2 py-2 font-medium lg:hidden">Rounds</th>
+              {played.map((r) => (
+                <th key={r} className="hidden px-3 py-2 font-medium lg:table-cell">
+                  R{r}
                 </th>
               ))}
+              {head('Board pts', 'gamePoints', 'hidden sm:table-cell')}
+              {head('Buchholz', 'teamBuchholz', 'hidden sm:table-cell')}
             </tr>
           </thead>
           <tbody className="divide-y tabular-nums">
-            {standings.map((row) => {
+            {rows.map((row) => {
               const team = teamById.get(row.teamId);
               const isOpen = open === row.teamId;
               return (
                 <Fragment key={row.teamId}>
                   <tr className={cn('hover:bg-muted/30', row.rank === 1 && 'bg-primary/[0.05]')}>
-                    <td className="px-2 py-2 font-semibold sm:px-3">{row.rank}</td>
+                    <td className="px-2 py-2 font-semibold sm:px-3">{rankLabel(row)}</td>
                     <td className="px-2 py-2 sm:px-3">
                       <button
                         type="button"
@@ -111,34 +151,53 @@ export function PublicTeamStandings({ standings, teams, rounds, results }: Props
                         onClick={() => setOpen(isOpen ? null : row.teamId)}
                         className="flex items-center gap-1.5 text-left font-semibold hover:underline"
                       >
-                        <span>
+                        <span className="sm:whitespace-nowrap">
                           {name(row.teamId)}
                           <span className="block text-xs font-normal text-muted-foreground">{affiliationLabel(team)}</span>
                         </span>
                         <ChevronDownIcon className={cn('size-3.5 shrink-0 text-muted-foreground', isOpen && 'rotate-180')} />
                       </button>
                     </td>
-                    <td className="px-2 py-2 sm:px-3">
+                    <td className="hidden px-3 py-2 font-semibold sm:table-cell">{row.matchWins}</td>
+                    <td className="px-2 py-2 text-base font-bold sm:px-3">{points(row.matchPoints)}</td>
+                    <td className="px-2 py-2 lg:hidden">
                       <span className="flex gap-0.5 sm:gap-1">
                         {played.map((r) => {
                           const m = results[r][row.teamId];
                           if (!m) return <span key={r} className="inline-block size-6 text-center">–</span>;
-                          const detail = m.opponentId ? ` ${score(m)} vs ${teamById.get(m.opponentId)?.name}` : '';
-                          return <ResultChip key={r} outcome={outcomeOf(m)} title={`Round ${r}: ${outcomeOf(m)}${detail}`} />;
+                          return <ResultChip key={r} outcome={outcomeOf(m)} title={`Round ${r}: ${outcomeOf(m)}`} />;
                         })}
                       </span>
                     </td>
-                    <td className="hidden px-3 py-2 sm:table-cell font-semibold text-emerald-700 dark:text-emerald-400">{row.matchWins}</td>
-                    <td className="hidden px-3 py-2 sm:table-cell">{row.matchDraws}</td>
-                    <td className="hidden px-3 py-2 sm:table-cell font-semibold text-rose-700 dark:text-rose-400">{row.matchLosses}</td>
-                    <td className="px-2 py-2 text-base font-bold sm:px-3">{points(row.matchPoints)}</td>
+                    {played.map((r) => {
+                      const m = results[r][row.teamId];
+                      return (
+                        <td key={r} className="hidden px-3 py-2 lg:table-cell">
+                          {!m ? (
+                            '–'
+                          ) : (
+                            <span className="flex items-center gap-2">
+                              <ResultChip outcome={outcomeOf(m)} />
+                              {m.opponentId && (
+                                <span className="min-w-0">
+                                  <span className="block max-w-32 truncate text-xs">
+                                    vs {teamById.get(m.opponentId)?.name}
+                                  </span>
+                                  <span className="block text-xs text-muted-foreground">{score(m)}</span>
+                                </span>
+                              )}
+                            </span>
+                          )}
+                        </td>
+                      );
+                    })}
                     <td className="hidden px-3 py-2 sm:table-cell">{points(row.gamePoints)}</td>
                     <td className="hidden px-3 py-2 sm:table-cell">{points(row.teamBuchholz)}</td>
                   </tr>
                   {isOpen && (
                     <tr className="bg-muted/20">
                       <td />
-                      <td colSpan={8} className="px-3 py-2">
+                      <td colSpan={6 + played.length} className="px-3 py-2">
                         <ul className="flex flex-col gap-1.5">
                           {played.map((r) => {
                             const m = results[r][row.teamId];

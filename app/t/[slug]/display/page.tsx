@@ -18,7 +18,7 @@ export default async function TournamentDisplayPage({ params }: { params: Promis
   if (!isAdmin && !isPublicHomepageEnabled(tournament)) return <PublicHomepageUnavailable />;
 
   const shown = isAdmin
-    ? { draws: true, results: true, standings: true, participants: true }
+    ? { draws: true, results: true, standings: true, participants: true, playerStandings: true }
     : publicFeatures(tournament.settings);
   const { publicRounds, standings, team } = await loadPublicTournamentData(tournament);
   const settings = (tournament.settings || {}) as any;
@@ -49,7 +49,7 @@ export default async function TournamentDisplayPage({ params }: { params: Promis
       teamByPlayer={team?.teamByPlayer ?? {}}
       teamStandings={shown.standings ? (team?.standings ?? []) : []}
       playerStandings={
-        shown.standings
+        (team ? shown.playerStandings : shown.standings)
           ? standings.slice(0, 20).map((s) => ({
               id: s.playerId,
               rank: s.rank,

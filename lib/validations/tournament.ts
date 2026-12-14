@@ -38,6 +38,7 @@ export const publicHomepageSchema = z.object({
   schedule: z.string().optional(),
   prizes: z.string().optional(),
   contact: z.string().optional(),
+  staff: z.string().max(2000).optional(),
 });
 
 export const createTournamentSchema = z.object({

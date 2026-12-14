@@ -171,6 +171,7 @@ export function SettingsManagementClient({
   const [schedule, setSchedule] = useState(initialHomepage?.schedule ?? '');
   const [prizes, setPrizes] = useState(initialHomepage?.prizes ?? '');
   const [contact, setContact] = useState(initialHomepage?.contact ?? '');
+  const [staff, setStaff] = useState(initialHomepage?.staff ?? '');
 
   const [saving, setSaving] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
@@ -299,6 +300,7 @@ export function SettingsManagementClient({
             schedule: schedule.trim() || undefined,
             prizes: prizes.trim() || undefined,
             contact: contact.trim() || undefined,
+            staff: staff.trim() || undefined,
           },
         },
       };
@@ -795,6 +797,16 @@ export function SettingsManagementClient({
               value={contact}
               onChange={(e) => setContact(e.currentTarget.value)}
               placeholder="e.g. arbiter@chessclub.org or +1 555-0199"
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="settings-homepage-staff">Tournament staff (optional)</Label>
+            <Textarea
+              id="settings-homepage-staff"
+              value={staff}
+              onChange={(e) => setStaff(e.target.value)}
+              placeholder={'One per line, e.g.\nMd. Rahim - Chief Arbiter'}
+              rows={3}
             />
           </div>
         </CardContent>

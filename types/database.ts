@@ -82,6 +82,8 @@ export interface PublicHomepageConfig {
   schedule?: string;
   prizes?: string;
   contact?: string;
+  /** Tournament staff, one per line. */
+  staff?: string;
 }
 
 export interface PlayerPortalTokenRow {
@@ -150,6 +152,8 @@ export interface TournamentSettings {
   publicResults?: boolean;
   publicStandings?: boolean;
   publicParticipants?: boolean;
+  /** Team events: the individual player tab is released separately from the team tab. */
+  publicPlayerStandings?: boolean;
   /** Organizer's schedule, shown on the public page. Dates and times are local to the venue. */
   /** Organizer-written landing page shown at the top of the public page. */
   landing?: LandingPage;

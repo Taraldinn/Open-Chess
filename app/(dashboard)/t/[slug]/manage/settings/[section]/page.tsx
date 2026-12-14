@@ -34,10 +34,13 @@ export default async function ConfigurationSectionPage({ params }: Props) {
       <FlagsForm
         tournamentId={tournament.id}
         options={[
-          { key: 'publicDraws', label: 'Public draw', help: 'Visitors see the pairings of published rounds.', value: shown.draws },
-          { key: 'publicResults', label: 'Public results', help: 'Visitors see the result of each board.', value: shown.results },
-          { key: 'publicStandings', label: 'Public standings', help: 'Visitors see the standings and cross table.', value: shown.standings },
-          { key: 'publicParticipants', label: 'Public participants list', help: 'Visitors see the player list and player pages.', value: shown.participants },
+          { key: 'publicDraws', label: 'Release the draw', help: 'Visitors see the pairings of published rounds.', value: shown.draws },
+          { key: 'publicResults', label: 'Release results', help: 'Visitors see the result of each board and a results page per round.', value: shown.results },
+          { key: 'publicStandings', label: tournament.format === 'team_swiss' ? 'Release the team tab' : 'Release standings', help: 'Visitors see the standings.', value: shown.standings },
+          ...(tournament.format === 'team_swiss'
+            ? [{ key: 'publicPlayerStandings' as const, label: 'Release the player tab', help: 'Individual player standings and cross table. Keep off until you announce them.', value: shown.playerStandings }]
+            : []),
+          { key: 'publicParticipants', label: 'Release the participants list', help: 'Visitors see the teams, players and player pages.', value: shown.participants },
         ]}
       />
     );

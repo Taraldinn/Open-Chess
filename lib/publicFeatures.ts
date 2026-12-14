@@ -7,5 +7,6 @@ export function publicFeatures(settings?: Partial<TournamentSettings> | null) {
     results: settings?.publicResults !== false,
     standings: settings?.publicStandings !== false,
     participants: settings?.publicParticipants !== false,
+    playerStandings: settings?.publicPlayerStandings !== false,
   };
 }

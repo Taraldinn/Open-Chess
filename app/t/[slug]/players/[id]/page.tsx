@@ -97,7 +97,9 @@ export default async function PlayerProfilePage({ params }: Props) {
             <div className="mb-1 flex flex-wrap items-center gap-2">
               <h1 className="text-2xl font-bold tracking-tight">{player.name}</h1>
               <Badge variant="secondary">Seed #{player.seed}</Badge>
-              {playerStanding && <Badge>Rank #{playerStanding.rank}</Badge>}
+              {playerStanding && (isAdmin || (tournament.format === 'team_swiss' ? shown.playerStandings : shown.standings)) && (
+                <Badge>Rank #{playerStanding.rank}</Badge>
+              )}
             </div>
             <p className="text-sm text-muted-foreground">
               {player.club ? `${player.club} • ` : ''}Rating: {player.rating || 'Unrated'}

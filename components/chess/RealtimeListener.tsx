@@ -8,9 +8,11 @@ import { Badge } from '@/components/ui/badge';
 
 interface RealtimeListenerProps {
   tournamentId: string;
+  /** Keep listening but show no badge, e.g. outside a running event. */
+  quiet?: boolean;
 }
 
-export function RealtimeListener({ tournamentId }: RealtimeListenerProps) {
+export function RealtimeListener({ tournamentId, quiet }: RealtimeListenerProps) {
   const router = useRouter();
 
   useEffect(() => {
@@ -34,6 +36,8 @@ export function RealtimeListener({ tournamentId }: RealtimeListenerProps) {
       supabase.removeChannel(channel);
     };
   }, [tournamentId, router]);
+
+  if (quiet) return null;
 
   return (
     <Badge variant="outline" className="gap-1.5">

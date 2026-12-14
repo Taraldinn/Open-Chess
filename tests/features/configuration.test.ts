@@ -20,7 +20,8 @@ beforeEach(() => {
 
 describe('configuration', () => {
   it('shows everything publicly unless switched off', () => {
-    expect(publicFeatures({})).toEqual({ draws: true, results: true, standings: true, participants: true });
+    expect(publicFeatures({})).toEqual({ draws: true, results: true, standings: true, participants: true, playerStandings: true });
+    expect(publicFeatures({ publicPlayerStandings: false }).playerStandings).toBe(false);
     expect(publicFeatures({ publicDraws: false }).draws).toBe(false);
   });
 

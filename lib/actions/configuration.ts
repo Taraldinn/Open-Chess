@@ -11,6 +11,7 @@ const flagsSchema = z
     publicResults: z.boolean(),
     publicStandings: z.boolean(),
     publicParticipants: z.boolean(),
+    publicPlayerStandings: z.boolean(),
     autoRoundEmails: z.boolean(),
   })
   .partial()
