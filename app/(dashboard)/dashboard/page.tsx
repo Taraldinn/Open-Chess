@@ -10,6 +10,8 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { getTournamentsAction } from '@/lib/actions/tournaments';
+import { getMyArbiterInvitesAction } from '@/lib/actions/arbiters';
+import { PendingInvites } from './PendingInvites';
 
 export const revalidate = 0;
 
@@ -24,7 +26,7 @@ const formatLabel = (format: string) => format.replace(/_/g, ' ');
 const sectionFor = (format: string) => (format === 'team_swiss' ? 'teams' : 'players');
 
 export default async function DashboardPage() {
-  const tournaments = await getTournamentsAction();
+  const [tournaments, invites] = await Promise.all([getTournamentsAction(), getMyArbiterInvitesAction()]);
   const liveTournaments = tournaments.filter((t) => t.status === 'running' || t.status === 'registration');
   const archiveTournaments = tournaments.filter((t) => t.status !== 'running' && t.status !== 'registration');
 
@@ -36,6 +38,8 @@ export default async function DashboardPage() {
           New tournament
         </Link>
       </div>
+
+      <PendingInvites invites={invites} />
 
       {tournaments.length === 0 ? (
         <div className="py-12">

@@ -350,3 +350,17 @@ export async function removeCoArbiterAction(input: z.infer<typeof removeArbiterS
 
   return { success: true };
 }
+
+/** Pending invitations addressed to the signed-in user's own email. */
+export async function getMyArbiterInvitesAction() {
+  const supabase = (await createClient()) as any;
+  const { data, error } = await supabase.rpc('my_arbiter_invites');
+  // Not signed in, or the database has not been updated yet: show nothing rather than break the dashboard.
+  if (error || !data) return [];
+  return (data as { tournament_name: string; slug: string; role: string; token: string }[]).map((i) => ({
+    tournamentName: i.tournament_name,
+    slug: i.slug,
+    role: i.role,
+    token: i.token,
+  }));
+}
