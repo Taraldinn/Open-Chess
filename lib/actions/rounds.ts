@@ -450,10 +450,26 @@ export async function undoDrawAction(tournamentId: string) {
   await assertDrawEditable(supabase, t, targetRound);
 
   if (targetRound) {
+    const { data: drawn } = await supabase.from('games').select('id').eq('round_id', targetRound.id);
+
     // 1. Delete all games in current round
-    await supabase.from('games').delete().eq('round_id', targetRound.id);
+    const { error: gamesError } = await supabase.from('games').delete().eq('round_id', targetRound.id);
+    if (gamesError) throw new Error(gamesError.message);
     // 2. Delete the round itself
-    await supabase.from('rounds').delete().eq('id', targetRound.id);
+    const { error: roundError } = await supabase.from('rounds').delete().eq('id', targetRound.id);
+    if (roundError) throw new Error(roundError.message);
+
+    // 3. Forget what was stored about this draw. Player availability is the organizer's input and stays.
+    const settings = { ...(t.settings || {}) };
+    const methods = { ...(settings.roundPairingMethods || {}) };
+    delete methods[String(targetRoundNum)];
+    const reports = { ...(settings.pendingResultReports || {}) };
+    for (const game of (drawn as any[]) || []) delete reports[game.id];
+    const { error: settingsError } = await supabase
+      .from('tournaments')
+      .update({ settings: { ...settings, roundPairingMethods: methods, pendingResultReports: reports } } as any)
+      .eq('id', tournamentId);
+    if (settingsError) throw new Error(settingsError.message);
   }
 
   // 3. If Round 1 was undone: revert tournament to 'draft', current_round = 0
@@ -586,6 +602,11 @@ export async function redoDrawAction(
   const engine = getFormatEngine(method);
   playerInfos = applyRoundAvailability(playerInfos, t.settings, targetRoundNum, method);
 
+  const { data: currentGames } = await supabase
+    .from('games')
+    .select('board, white_id, black_id')
+    .eq('round_id', round.id);
+
   const pairingCtx: PairingContext = {
     tournamentId: t.id,
     roundNumber: targetRoundNum,
@@ -595,6 +616,11 @@ export async function redoDrawAction(
     pairingMethod: method,
     onlyCheckedIn: t.settings?.requireCheckIn,
     teams: teamInfos,
+    replacedBoards: ((currentGames as any[]) || []).map((g) => ({
+      board: g.board,
+      whiteId: g.white_id,
+      blackId: g.black_id,
+    })),
   };
 
   const pairingResult = engine.generateRound(pairingCtx);
@@ -878,7 +904,7 @@ export async function setRoundAvailabilityAction(tournamentId: string, roundNumb
   return { success: true };
 }
 
-/** Sends a round email unless the organizer switched automatic emails off. */
+/** Emails are manual by default: this sends only if the organizer switched automatic emails on. */
 async function autoEmail(
   supabase: any,
   tournamentId: string,
@@ -891,7 +917,7 @@ async function autoEmail(
     const { data } = await supabase.from('tournaments').select('settings').eq('id', tournamentId).single();
     current = data?.settings;
   }
-  if (current?.autoRoundEmails === false) return null;
+  if (current?.autoRoundEmails !== true) return null;
   return sendRoundEmails(supabase, tournamentId, roundNumber, kind);
 }
 

@@ -87,7 +87,8 @@ export function createFakeSupabase(options: FakeSupabaseOptions = {}) {
             count: countOut,
           };
         }
-        return { data: data[0], error: null, count: countOut };
+        // A copy, like a real query result: later updates must not change what was already read.
+        return { data: { ...data[0] }, error: null, count: countOut };
       }
       return { data, error: null, count: countOut };
     }

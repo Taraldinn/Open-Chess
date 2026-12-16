@@ -121,7 +121,7 @@ export function RoundsManagementClient({
     if (roundNumber) setActiveRoundNumber(String(roundNumber));
   }, [roundNumber]);
   const [loadingAction, setLoadingAction] = useState(false);
-  const [autoEmail, setAutoEmail] = useState<boolean>(tournament.settings?.autoRoundEmails !== false);
+  const [autoEmail, setAutoEmail] = useState<boolean>(tournament.settings?.autoRoundEmails === true);
   const [sendingEmail, setSendingEmail] = useState(false);
 
   // Round-wise pairing method state
@@ -360,6 +360,10 @@ export function RoundsManagementClient({
           color: 'blue',
         });
 
+        // Drop the undone round from the screen and from cached pages.
+        setRounds((prev) => prev.filter((r) => r.number <= res.newCurrentRound));
+        router.refresh();
+
         if (res.newCurrentRound === 0) {
           // Reverted to pre-start: redirect to players page
           router.push(`${manageBase}/${isTeam ? 'teams' : 'players'}`);
@@ -368,9 +372,7 @@ export function RoundsManagementClient({
           setActiveRoundNumber(String(res.newCurrentRound));
           if (roundNumber) {
             router.push(`${manageBase}/rounds/${res.newCurrentRound}/results`);
-            return;
           }
-          router.refresh();
         }
       }
     } catch (err: any) {

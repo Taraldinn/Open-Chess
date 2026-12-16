@@ -14,6 +14,7 @@ import type { TournamentSettings } from '@/types/database';
 import { solveSwissMatching, PlayerNode } from '../swiss/matching';
 import { assignColors, computeColorProfile } from '../swiss/colors';
 import { selectByePlayer } from '../swiss/byes';
+import { replacedPairs, shuffled, shuffleForPairs } from '../shuffle';
 import { computeStandingsEngine } from '../../tiebreaks/engine';
 
 const TEAM_BOARD_COUNT = 4;
@@ -291,10 +292,16 @@ export class TeamSwissEngine implements FormatEngine {
 
     const lineupsByTeam = new Map(resolvedTeams.map((rt) => [rt.team.id, rt.lineup]));
 
-    // Sort teams by Match Points DESC, Game Points DESC, Seed ASC
+    // The organizer's "first round: random" setting (the default) also makes redraws reshuffle.
+    const randomDraw = (settings.firstRound ?? 'random') === 'random';
+    const teamByPlayer = new Map(players.map((p) => [p.id, p.teamId ?? undefined]));
+    const avoid = replacedPairs(ctx.replacedBoards, (id) => teamByPlayer.get(id));
+    if (randomDraw) teamAsPlayers.splice(0, teamAsPlayers.length, ...shuffled(teamAsPlayers));
+
+    // Sort teams by Match Points DESC, Game Points DESC, Seed ASC (random draws: match points only)
     teamAsPlayers.sort((a, b) => {
       const mDiff = (matchScores.get(b.id) ?? 0) - (matchScores.get(a.id) ?? 0);
-      if (mDiff !== 0) return mDiff;
+      if (mDiff !== 0 || randomDraw) return mDiff;
       const gDiff = (gameScores.get(b.id) ?? 0) - (gameScores.get(a.id) ?? 0);
       if (gDiff !== 0) return gDiff;
       return (a.seed ?? 9999) - (b.seed ?? 9999);
@@ -311,7 +318,12 @@ export class TeamSwissEngine implements FormatEngine {
 
     let teamPairs: [PlayerInfo, PlayerInfo][] = [];
 
-    if (roundNumber === 1) {
+    if (roundNumber === 1 && randomDraw) {
+      const order = shuffleForPairs(pool, avoid);
+      for (let i = 0; i + 1 < order.length; i += 2) {
+        teamPairs.push([order[i], order[i + 1]]);
+      }
+    } else if (roundNumber === 1) {
       const half = pool.length / 2;
       for (let i = 0; i < half; i++) {
         teamPairs.push([pool[i], pool[half + i]]);
@@ -325,10 +337,10 @@ export class TeamSwissEngine implements FormatEngine {
         floatedDownLastRound: false,
       }));
 
-      let solution = solveSwissMatching(nodes, teamGames, 0);
+      let solution = solveSwissMatching(nodes, teamGames, 0, randomDraw ? avoid : undefined);
       if (!solution) {
         warnings.push('Relaxed team color restrictions to find a valid pairing.');
-        solution = solveSwissMatching(nodes, teamGames, 1);
+        solution = solveSwissMatching(nodes, teamGames, 1, randomDraw ? avoid : undefined);
       }
 
       if (!solution) {

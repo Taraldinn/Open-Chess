@@ -121,10 +121,9 @@ export function ManageSidebar({ slug, name, isTeam, rounds, currentRound, totalR
       ? 'Standings'
       : (setupItems.find((i) => under(i.href))?.label ?? 'Overview');
 
-  // Show every drawn round, plus the next one so the organiser can see what is coming.
+  // List every scheduled round, drawn or not.
   const byNumber = new Map(rounds.map((r) => [r.number, r]));
-  const lastDrawn = Math.max(0, ...rounds.map((r) => r.number));
-  const shown = Math.min(totalRounds, lastDrawn + 1);
+  const shown = Math.max(totalRounds, 0, ...rounds.map((r) => r.number));
   const roundNumbers = Array.from({ length: shown }, (_, i) => i + 1);
 
   const nav = (

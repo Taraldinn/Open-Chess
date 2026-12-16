@@ -11,6 +11,7 @@ import type {
 } from '../types';
 import type { TournamentSettings } from '@/types/database';
 import { selectByePlayer } from './byes';
+import { replacedPairs, shuffled, shuffleForPairs } from '../shuffle';
 import { computeColorProfile, assignColors } from './colors';
 import { solveSwissMatching, PlayerNode } from './matching';
 import { computeStandingsEngine } from '../../tiebreaks/engine';
@@ -66,8 +67,12 @@ export class SwissEngine implements FormatEngine {
       };
     }
 
+    // A random draw ignores seed order between equal scores, including who gets the bye.
+    const randomDraw = ctx.pairingMethod === 'swiss_random' || ctx.pairingMethod === 'random';
+    const avoid = replacedPairs(ctx.replacedBoards);
+
     // Step 1: Handle odd player count (Bye)
-    let pool = [...activePlayers];
+    let pool = randomDraw ? shuffled(activePlayers) : [...activePlayers];
     let byePlayer: PlayerInfo | null = null;
 
     if (pool.length % 2 !== 0) {
@@ -77,7 +82,7 @@ export class SwissEngine implements FormatEngine {
         const sA = tempScores.get(a.id) ?? 0;
         const sB = tempScores.get(b.id) ?? 0;
         if (sB !== sA) return sB - sA;
-        return (a.seed ?? 9999) - (b.seed ?? 9999);
+        return randomDraw ? 0 : (a.seed ?? 9999) - (b.seed ?? 9999);
       });
 
       byePlayer = selectByePlayer(pool, pastGames);
@@ -94,7 +99,7 @@ export class SwissEngine implements FormatEngine {
       } else if (ctx.pairingMethod === 'swiss_random' || ctx.pairingMethod === 'random') {
         roundSettings.firstRound = 'random';
       }
-      return this.generateRound1(pool, byePlayer, roundSettings);
+      return this.generateRound1(pool, byePlayer, roundSettings, avoid);
     }
 
     // Step 3: Round 2+ logic
@@ -123,7 +128,7 @@ export class SwissEngine implements FormatEngine {
       const sA = pairingScores.get(a.id) ?? 0;
       const sB = pairingScores.get(b.id) ?? 0;
       if (sB !== sA) return sB - sA;
-      return (a.seed ?? 9999) - (b.seed ?? 9999);
+      return randomDraw ? 0 : (a.seed ?? 9999) - (b.seed ?? 9999);
     });
 
     // Create player nodes with color profiles
@@ -136,10 +141,10 @@ export class SwissEngine implements FormatEngine {
     }));
 
     // Solve matching with relaxation ladder (Level 0: strict, Level 1: relaxed colors)
-    let solution = solveSwissMatching(nodes, pastGames, 0);
+    let solution = solveSwissMatching(nodes, pastGames, 0, randomDraw ? avoid : undefined);
     if (!solution) {
       warnings.push('Relaxed color restrictions to find a valid pairing.');
-      solution = solveSwissMatching(nodes, pastGames, 1);
+      solution = solveSwissMatching(nodes, pastGames, 1, randomDraw ? avoid : undefined);
     }
 
     if (!solution) {
@@ -214,16 +219,13 @@ export class SwissEngine implements FormatEngine {
   private generateRound1(
     pool: PlayerInfo[],
     byePlayer: PlayerInfo | null,
-    settings: TournamentSettings
+    settings: TournamentSettings,
+    avoid: Set<string> = new Set()
   ): PairingResult {
-    const list = [...pool];
+    let list = [...pool];
 
     if (settings.firstRound === 'random') {
-      // Deterministic or pseudo-random shuffle
-      for (let i = list.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [list[i], list[j]] = [list[j], list[i]];
-      }
+      list = shuffleForPairs(list, avoid);
     } else {
       // Seeded: split top half vs bottom half
       list.sort((a, b) => (a.seed ?? 9999) - (b.seed ?? 9999));

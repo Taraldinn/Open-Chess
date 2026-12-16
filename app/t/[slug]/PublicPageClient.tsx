@@ -512,10 +512,9 @@ export function PublicPageClient({
         </TabsContent>
 
         <TabsContent value="standings">
-          {team && visible.standings && (
-            <>
-              <h2 className="mb-2 text-sm font-semibold">Team standings</h2>
-              <div className="mb-5 overflow-x-auto rounded-xl border bg-card">
+          {(() => {
+            const teamTable = team && visible.standings && (
+              <div className="overflow-x-auto rounded-xl border bg-card">
                 <PublicTeamStandings
                   standings={team.standings}
                   teams={team.teams}
@@ -523,11 +522,8 @@ export function PublicPageClient({
                   results={team.results}
                 />
               </div>
-            </>
-          )}
-          {visible.playerStandings && (
-            <>
-              {team && <h2 className="mb-2 text-sm font-semibold">Player standings</h2>}
+            );
+            const playerTable = visible.playerStandings && (
               <div className="overflow-x-auto rounded-xl border bg-card">
                 <StandingsTable
                   standings={standings}
@@ -536,8 +532,24 @@ export function PublicPageClient({
                   games={visible.results ? allGames : []}
                 />
               </div>
-            </>
-          )}
+            );
+            // Tabs only when there is something to switch between.
+            if (!teamTable || !playerTable) return teamTable || playerTable;
+            return (
+              <Tabs defaultValue="team">
+                <TabsList aria-label="Standings" className="mb-2">
+                  <TabsTrigger value="team" className="px-4">
+                    Team
+                  </TabsTrigger>
+                  <TabsTrigger value="player" className="px-4">
+                    Player
+                  </TabsTrigger>
+                </TabsList>
+                <TabsContent value="team">{teamTable}</TabsContent>
+                <TabsContent value="player">{playerTable}</TabsContent>
+              </Tabs>
+            );
+          })()}
         </TabsContent>
 
         <TabsContent value="crosstable">

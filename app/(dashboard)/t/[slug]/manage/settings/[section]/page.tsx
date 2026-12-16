@@ -54,8 +54,8 @@ export default async function ConfigurationSectionPage({ params }: Props) {
           {
             key: 'autoRoundEmails',
             label: 'Email players automatically',
-            help: 'The draw when a round is published, then results and standings when it completes.',
-            value: settings.autoRoundEmails !== false,
+            help: 'Off by default: send from the round page with Email draw or Email results. When on, the draw goes out on publish and results when a round completes.',
+            value: settings.autoRoundEmails === true,
           },
         ]}
       />

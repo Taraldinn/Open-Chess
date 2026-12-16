@@ -43,6 +43,8 @@ export interface PairingBoard {
 }
 
 export interface PairingContext {
+  /** The draw this one replaces; random draws avoid repeating its matches. */
+  replacedBoards?: PairingBoard[];
   tournamentId: string;
   roundNumber: number;
   players: PlayerInfo[];

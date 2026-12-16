@@ -1,5 +1,6 @@
 import blossom from 'edmonds-blossom';
 import type { PastGame, PlayerInfo } from '../types';
+import { pairKey } from '../shuffle';
 import { computeColorProfile, assignColors, PlayerColorProfile } from './colors';
 
 export interface PlayerNode {
@@ -18,7 +19,9 @@ const BIG_WEIGHT = 10_000_000;
 export function solveSwissMatching(
   nodes: PlayerNode[],
   pastGames: PastGame[],
-  relaxationLevel: number = 0
+  relaxationLevel: number = 0,
+  /** Pair keys to steer away from when there is an equally good alternative. */
+  avoid: Set<string> = new Set()
 ): { pairs: [PlayerNode, PlayerNode][]; conflictWarning?: string } | null {
   const n = nodes.length;
   if (n === 0) return { pairs: [] };
@@ -30,9 +33,7 @@ export function solveSwissMatching(
   const playedPairs = new Set<string>();
   for (const g of pastGames) {
     if (g.whiteId && g.blackId && g.result !== 'double_forfeit') {
-      const p1 = g.whiteId < g.blackId ? g.whiteId : g.blackId;
-      const p2 = g.whiteId < g.blackId ? g.blackId : g.whiteId;
-      playedPairs.add(`${p1}-${p2}`);
+      playedPairs.add(pairKey(g.whiteId, g.blackId));
     }
   }
 
@@ -44,11 +45,9 @@ export function solveSwissMatching(
       const v = nodes[j];
 
       // S4: No repeat pairings
-      const pairKey = u.player.id < v.player.id
-        ? `${u.player.id}-${v.player.id}`
-        : `${v.player.id}-${u.player.id}`;
+      const key = pairKey(u.player.id, v.player.id);
 
-      if (playedPairs.has(pairKey)) {
+      if (playedPairs.has(key)) {
         continue;
       }
 
@@ -87,6 +86,9 @@ export function solveSwissMatching(
         if (u.floatedDownLastRound) cost += 3000;
         if (v.floatedDownLastRound) cost += 3000;
       }
+
+      // Less than the cost of pairing across score groups, so it never changes who is in a group.
+      if (avoid.has(key)) cost += 200;
 
       const weight = Math.max(1, BIG_WEIGHT - Math.floor(cost));
       edges.push([i, j, weight]);

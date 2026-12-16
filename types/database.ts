@@ -146,7 +146,7 @@ export interface TournamentSettings {
   accelerated?: boolean;
   registrationToken?: string;
   registrationOpen?: boolean;
-  /** Email players the draw on release and results after each round. Default on. */
+  /** Email players the draw on release and results after each round. Default off: emails are sent by hand. */
   autoRoundEmails?: boolean;
   publicDraws?: boolean;
   publicResults?: boolean;

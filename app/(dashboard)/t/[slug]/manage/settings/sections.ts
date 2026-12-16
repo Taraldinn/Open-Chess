@@ -6,7 +6,7 @@ export const SECTIONS = [
   { id: 'public', icon: '📢', title: 'Public features', help: 'What visitors can see on the public pages' },
   { id: 'landing', icon: '🎨', title: 'Landing page', help: 'Your own banner, text, images and buttons for the public page' },
   { id: 'homepage', icon: '🏠', title: 'Public homepage', help: 'Headline, announcement, prizes and contact' },
-  { id: 'notifications', icon: '📧', title: 'Notifications', help: 'Emails sent to players automatically' },
+  { id: 'notifications', icon: '📧', title: 'Notifications', help: 'Automatic emails to players (off by default)' },
   { id: 'danger', icon: '🚨', title: 'Delete tournament', help: 'Remove this tournament and everything in it' },
 ] as const;
 
