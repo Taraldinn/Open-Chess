@@ -20,8 +20,8 @@ export function concatBytes(parts: Uint8Array[]): Uint8Array<ArrayBuffer> {
   return out;
 }
 
-/** An uncompressed ZIP of text files: enough for a .pptx, without a library. */
-export function zip(files: [name: string, content: string][]): Uint8Array<ArrayBuffer> {
+/** An uncompressed ZIP: enough for a .pptx or a folder of pictures, without a library. */
+export function zip(files: [name: string, content: string | Uint8Array][]): Uint8Array<ArrayBuffer> {
   const encoder = new TextEncoder();
   const record = (fields: [size: 2 | 4, value: number][]) => {
     const out = new Uint8Array(fields.reduce((n, [size]) => n + size, 0));
@@ -40,7 +40,7 @@ export function zip(files: [name: string, content: string][]): Uint8Array<ArrayB
 
   for (const [path, content] of files) {
     const name = encoder.encode(path);
-    const data = encoder.encode(content);
+    const data = typeof content === 'string' ? encoder.encode(content) : content;
     // version, flags (UTF-8), method (stored), time, date (1980-01-01), crc, sizes, name length, extra length
     const common: [2 | 4, number][] = [[2, 20], [2, 0x0800], [2, 0], [2, 0], [2, 33], [4, crc32(data)], [4, data.length], [4, data.length], [2, name.length], [2, 0]];
     const header = record([[4, 0x04034b50], ...common]);

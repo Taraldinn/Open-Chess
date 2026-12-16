@@ -60,20 +60,14 @@ function theme() {
     .join('')}</a:clrScheme><a:fontScheme name="Standings"><a:majorFont>${font}</a:majorFont><a:minorFont>${font}</a:minorFont></a:fontScheme><a:fmtScheme name="Standings"><a:fillStyleLst>${three(fill)}</a:fillStyleLst><a:lnStyleLst>${three(`<a:ln w="9525">${fill}</a:ln>`)}</a:lnStyleLst><a:effectStyleLst>${three('<a:effectStyle><a:effectLst/></a:effectStyle>')}</a:effectStyleLst><a:bgFillStyleLst>${three(fill)}</a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>`;
 }
 
-/** A 16:9 deck with the standings as editable tables, a dozen rows a slide. */
-export function buildPptx(sheet: Sheet): Uint8Array<ArrayBuffer> {
-  const count = Math.max(1, Math.ceil(sheet.rows.length / ROWS_PER_SLIDE));
-  const slides = Array.from({ length: count }, (_, i) => {
-    const rows = sheet.rows.slice(i * ROWS_PER_SLIDE, (i + 1) * ROWS_PER_SLIDE);
-    const page = count > 1 ? ` (${i + 1}/${count})` : '';
-    return `${XML}<p:sld ${NS}><p:cSld><p:spTree>${EMPTY_TREE}${textBox(2, 274320, 609600, run(sheet.title, 2800, true))}${textBox(3, 883920, 365760, run(sheet.subtitle + page, 1600, false, '6B7280'))}${table(sheet, rows)}</p:spTree></p:cSld></p:sld>`;
-  });
+/** Wraps slides (their shapes, and the picture each one shows, if any) into a .pptx. */
+function deck(slides: { shapes: string; picture?: Uint8Array }[]): Uint8Array<ArrayBuffer> {
   const numbers = slides.map((_, i) => i + 1);
 
   return zip([
     [
       '[Content_Types].xml',
-      `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/ppt/presentation.xml" ContentType="${TYPE}.presentationml.presentation.main+xml"/><Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="${TYPE}.presentationml.slideMaster+xml"/><Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="${TYPE}.presentationml.slideLayout+xml"/><Override PartName="/ppt/theme/theme1.xml" ContentType="${TYPE}.theme+xml"/>${numbers
+      `${XML}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/ppt/presentation.xml" ContentType="${TYPE}.presentationml.presentation.main+xml"/><Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="${TYPE}.presentationml.slideMaster+xml"/><Override PartName="/ppt/slideLayouts/slideLayout1.xml" ContentType="${TYPE}.presentationml.slideLayout+xml"/><Override PartName="/ppt/theme/theme1.xml" ContentType="${TYPE}.theme+xml"/>${numbers
         .map((n) => `<Override PartName="/ppt/slides/slide${n}.xml" ContentType="${TYPE}.presentationml.slide+xml"/>`)
         .join('')}</Types>`,
     ],
@@ -96,7 +90,43 @@ export function buildPptx(sheet: Sheet): Uint8Array<ArrayBuffer> {
     ['ppt/slideLayouts/slideLayout1.xml', `${XML}<p:sldLayout ${NS} type="blank"><p:cSld name="Blank"><p:spTree>${EMPTY_TREE}</p:spTree></p:cSld></p:sldLayout>`],
     ['ppt/slideLayouts/_rels/slideLayout1.xml.rels', rels([['slideMaster', '../slideMasters/slideMaster1.xml']])],
     ['ppt/theme/theme1.xml', theme()],
-    ...slides.map((xml, i): [string, string] => [`ppt/slides/slide${i + 1}.xml`, xml]),
-    ...numbers.map((n): [string, string] => [`ppt/slides/_rels/slide${n}.xml.rels`, rels([['slideLayout', '../slideLayouts/slideLayout1.xml']])]),
+    ...slides.map((slide, i): [string, string] => [
+      `ppt/slides/slide${i + 1}.xml`,
+      `${XML}<p:sld ${NS}><p:cSld><p:spTree>${EMPTY_TREE}${slide.shapes}</p:spTree></p:cSld></p:sld>`,
+    ]),
+    ...slides.map((slide, i): [string, string] => [
+      `ppt/slides/_rels/slide${i + 1}.xml.rels`,
+      rels([
+        ['slideLayout', '../slideLayouts/slideLayout1.xml'],
+        ...(slide.picture ? [['image', `../media/image${i + 1}.jpeg`] as [string, string]] : []),
+      ]),
+    ]),
+    ...slides.flatMap((slide, i): [string, Uint8Array][] => (slide.picture ? [[`ppt/media/image${i + 1}.jpeg`, slide.picture]] : [])),
   ]);
+}
+
+/** A 16:9 deck with the standings as editable tables, a dozen rows a slide. */
+export function buildPptx(sheet: Sheet): Uint8Array<ArrayBuffer> {
+  const count = Math.max(1, Math.ceil(sheet.rows.length / ROWS_PER_SLIDE));
+  const slides = Array.from({ length: count }, (_, i) => {
+    const rows = sheet.rows.slice(i * ROWS_PER_SLIDE, (i + 1) * ROWS_PER_SLIDE);
+    const page = count > 1 ? ` (${i + 1}/${count})` : '';
+    return { shapes: `${textBox(2, 274320, 609600, run(sheet.title, 2800, true))}${textBox(3, 883920, 365760, run(sheet.subtitle + page, 1600, false, '6B7280'))}${table(sheet, rows)}` };
+  });
+  return deck(slides);
+}
+
+
+/** A deck of full-slide pictures, centred and kept in proportion. */
+export function buildPicturePptx(pages: { jpeg: Uint8Array; width: number; height: number }[]): Uint8Array<ArrayBuffer> {
+  return deck(
+    pages.map((page) => {
+      const scale = Math.min(WIDTH / page.width, HEIGHT / page.height);
+      const [w, h] = [Math.round(page.width * scale), Math.round(page.height * scale)];
+      return {
+        picture: page.jpeg,
+        shapes: `<p:pic><p:nvPicPr><p:cNvPr id="2" name="Slide"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr><a:xfrm><a:off x="${Math.round((WIDTH - w) / 2)}" y="${Math.round((HEIGHT - h) / 2)}"/><a:ext cx="${w}" cy="${h}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>`,
+      };
+    })
+  );
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { writeFileSync } from 'node:fs';
-import { buildPptx } from '@/lib/exports/pptx';
+import { buildPicturePptx, buildPptx } from '@/lib/exports/pptx';
 import { buildPdf } from '@/lib/exports/pdf';
 import { teamSheet } from '@/lib/exports/standingsSheet';
 import { computeTeamStandings } from '@/lib/formats/teamSwiss';
@@ -45,5 +45,15 @@ describe('standings downloads', () => {
     expect(text.slice(xref, xref + 4)).toBe('xref');
     const first = Number(text.slice(xref).match(/(\d{10}) 00000 n/)![1]);
     expect(text.slice(first, first + 7)).toBe('1 0 obj');
+  });
+});
+
+describe('picture slides', () => {
+  it('puts one picture on each slide', () => {
+    const jpeg = new Uint8Array([255, 216, 255, 217]);
+    const text = new TextDecoder().decode(buildPicturePptx([{ jpeg, width: 16, height: 9 }, { jpeg, width: 16, height: 9 }]));
+    expect(text).toContain('ppt/media/image2.jpeg');
+    expect(text).toContain('r:embed="rId2"');
+    expect(text).not.toContain('ppt/slides/slide3.xml');
   });
 });

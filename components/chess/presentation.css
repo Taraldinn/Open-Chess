@@ -35,6 +35,9 @@
 }
 .pres-progress { transform-origin: left; animation: pres-progress linear both; }
 
+/* While slides are being saved, everything sits in its final place. */
+.pres-still [class*='pres-'], .pres-still .pres-stagger > * { animation: none !important; transition: none !important; }
+
 @keyframes pres-next { from { opacity: 0; transform: translateX(8vw) scale(0.97); } }
 @keyframes pres-prev { from { opacity: 0; transform: translateX(-8vw) scale(0.97); } }
 @keyframes pres-section { from { opacity: 0; transform: translateY(6vh) scale(0.94); filter: blur(10px); } }

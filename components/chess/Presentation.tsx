@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import {
   ChevronLeftIcon,
@@ -20,6 +20,9 @@ import type { PublicBoardItem, PublicRoundItem } from './PublicPairings';
 import { affiliationLabel, type PublicTeam } from './PublicTeamMatches';
 import { RealtimeListener } from './RealtimeListener';
 import { groupTeamMatches, matchScore, type TeamMatch } from './TeamMatchCard';
+import { embeddedFontCss, snapshot } from '@/lib/exports/snapshot';
+import { saveSlides, type SlideFormat } from '@/lib/exports/slides';
+import { notify } from '@/lib/notify';
 import './presentation.css';
 
 interface PlayerRow {
@@ -173,6 +176,8 @@ export function Presentation({ tournament, rounds, teams, teamByPlayer, teamStan
   const [full, setFull] = useState(false);
   const [idle, setIdle] = useState(false);
   const [motion, setMotion] = useState<'pres-next' | 'pres-prev'>('pres-next');
+  const [saving, setSaving] = useState<string | null>(null);
+  const stage = useRef<HTMLDivElement>(null);
 
   const teamById = new Map((teams ?? []).map((t) => [t.id, t]));
   const teamTitle = (id: string | null) => {
@@ -231,6 +236,13 @@ export function Presentation({ tournament, rounds, teams, teamByPlayer, teamStan
       return left > right ? m.teamA : m.teamB;
     };
 
+    // The boards a match sits on, numbered across the hall as on the players' own pages.
+    const seats = (m: TeamMatch) => {
+      const numbers = m.boards.map((b) => games.get(b.game.id)!.board);
+      const [first, last] = [Math.min(...numbers), Math.max(...numbers)];
+      return first === last ? `Board ${first}` : `Boards ${first}–${last}`;
+    };
+
     chunk(matches, 6).forEach((group, i, all) =>
       slides.push({
         section: 'Matchups',
@@ -241,8 +253,9 @@ export function Presentation({ tournament, rounds, teams, teamByPlayer, teamStan
               <div key={m.key} className={cn(ROW, 'grid-cols-[1fr_14vw_1fr]')}>
                 {[m.teamA, null, m.teamB].map((id, at) =>
                   at === 1 ? (
-                    <span key="score" className="pres-pop rounded-lg bg-muted py-[0.5vh] text-center text-[4vh] font-extrabold tabular-nums">
-                      {score(m)}
+                    <span key="score" className="pres-pop flex flex-col rounded-lg bg-muted py-[0.5vh] text-center leading-tight">
+                      <span className="text-[3.6vh] font-extrabold tabular-nums">{score(m)}</span>
+                      {m.teamB && <span className="text-[1.9vh] font-semibold text-muted-foreground tabular-nums">{seats(m)}</span>}
                     </span>
                   ) : id ? (
                     <span key={id} className={cn('min-w-0', at === 0 && 'text-right')}>
@@ -273,14 +286,16 @@ export function Presentation({ tournament, rounds, teams, teamByPlayer, teamStan
           <Rows size={2}>
             {group.map((m) => (
               <div key={m.key} className="flex min-h-0 flex-col rounded-xl border bg-card">
-                <div className="grid grid-cols-[1fr_14vw_1fr] items-center gap-[2vw] border-b px-[2vw] py-[1vh] text-[3vh] font-bold">
+                <div className="grid grid-cols-[9vw_1fr_14vw_1fr] items-center gap-[2vw] border-b px-[2vw] py-[1vh] text-[3vh] font-bold">
+                  <span className="whitespace-nowrap text-[2vh] text-muted-foreground tabular-nums">{m.teamB ? seats(m) : ''}</span>
                   <span className="truncate text-right">{teamTitle(m.teamA)}</span>
                   <span className="text-center tabular-nums">{score(m)}</span>
                   <span className="truncate">{m.teamB ? teamTitle(m.teamB) : ''}</span>
                 </div>
                 <div className="pres-stagger flex min-h-0 flex-1 flex-col justify-evenly">
                   {m.boards.map((b) => (
-                    <div key={b.game.id} className="grid grid-cols-[1fr_14vw_1fr] items-center gap-[2vw] px-[2vw] text-[2.5vh]">
+                    <div key={b.game.id} className="grid grid-cols-[9vw_1fr_14vw_1fr] items-center gap-[2vw] px-[2vw] text-[2.5vh]">
+                      <span className="whitespace-nowrap font-bold text-primary tabular-nums">Board {games.get(b.game.id)!.board}</span>
                       <span className="flex min-w-0 items-center justify-end gap-[0.8vw]">
                         <span className="truncate">{b.leftName ?? 'No player'}</span>
                         <Piece white={b.leftIsWhite} />
@@ -311,8 +326,8 @@ export function Presentation({ tournament, rounds, teams, teamByPlayer, teamStan
         body: (
           <Rows size={8}>
             {group.map((g) => (
-              <div key={g.id} className={cn(ROW, 'grid-cols-[5vw_1fr_12vw_1fr] text-[3vh]')}>
-                <span className="font-bold tabular-nums text-muted-foreground">{g.board}</span>
+              <div key={g.id} className={cn(ROW, 'grid-cols-[9vw_1fr_12vw_1fr] text-[3vh]')}>
+                <span className="whitespace-nowrap font-bold tabular-nums text-primary">Board {g.board}</span>
                 <span className="flex min-w-0 items-center justify-end gap-[0.8vw]">
                   <span className="truncate font-semibold">{g.whiteName}</span>
                   <Piece white />
@@ -456,6 +471,32 @@ export function Presentation({ tournament, rounds, teams, teamByPlayer, teamStan
     else void document.documentElement.requestFullscreen?.();
   }, []);
 
+  /** Saves every switched-on slide as it looks on this screen. */
+  const download = async (format: SlideFormat) => {
+    const startAt = at;
+    const wasPlaying = playing;
+    setPlaying(false);
+    setSaving('Preparing…');
+    try {
+      const fonts = await embeddedFontCss();
+      const pages: HTMLCanvasElement[] = [];
+      for (let i = 0; i < count; i++) {
+        setSaving(`Saving slide ${i + 1} of ${count}…`);
+        setIndex(i);
+        // Let the slide render; animations are off while saving, so it is already in place.
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        pages.push(await snapshot(stage.current!, fonts));
+      }
+      await saveSlides(pages, format, `${tournament.slug}-slides`);
+    } catch (err) {
+      notify({ title: 'Download failed', message: err instanceof Error ? err.message : 'Try again.', color: 'red' });
+    } finally {
+      setIndex(startAt);
+      setPlaying(wasPlaying);
+      setSaving(null);
+    }
+  };
+
   useEffect(() => {
     if (!playing || count < 2) return;
     const timer = setTimeout(() => go(1), seconds * 1000);
@@ -505,7 +546,10 @@ export function Presentation({ tournament, rounds, teams, teamByPlayer, teamStan
   }, []);
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-background">
+    <div
+      ref={stage}
+      className={cn('fixed inset-0 z-50 flex flex-col overflow-hidden bg-background', saving && 'pres-still')}
+    >
       {[0, 1].map((i) => (
         <div
           key={i}
@@ -534,10 +578,10 @@ export function Presentation({ tournament, rounds, teams, teamByPlayer, teamStan
         )}
       </main>
 
-      {slide?.party && <Confetti key={slideKey} />}
+      {slide?.party && !saving && <Confetti key={slideKey} />}
 
       {/* Time left on this slide; full while paused. */}
-      <div className="h-1.5 bg-muted">
+      <div className="h-1.5 bg-muted" data-no-export>
         <div
           key={`${slideKey}-${playing}-${seconds}`}
           className={cn('h-full', playing && count > 1 && 'pres-progress')}
@@ -549,6 +593,7 @@ export function Presentation({ tournament, rounds, teams, teamByPlayer, teamStan
       </div>
 
       <nav
+        data-no-export
         aria-label="Presentation controls"
         // A mouse click must not leave a button focused, or Space would press it again.
         onMouseDown={(e) => {
@@ -615,6 +660,24 @@ export function Presentation({ tournament, rounds, teams, teamByPlayer, teamStan
             {[8, 12, 20, 30].map((n) => (
               <option key={n} value={n}>{n}s</option>
             ))}
+          </select>
+          <select
+            aria-label="Download slides"
+            className="h-8 rounded-md border bg-background px-2 text-sm"
+            value=""
+            disabled={!!saving || count === 0}
+            onChange={(e) => {
+              const format = e.target.value as SlideFormat;
+              e.target.blur();
+              void download(format);
+            }}
+          >
+            <option value="" disabled>
+              {saving ?? 'Download'}
+            </option>
+            <option value="pdf">PDF</option>
+            <option value="pptx">PowerPoint (PPTX)</option>
+            <option value="png">PNG</option>
           </select>
           <RealtimeListener tournamentId={tournament.id} />
           <Button variant="outline" size="sm" onClick={toggleFull}>
