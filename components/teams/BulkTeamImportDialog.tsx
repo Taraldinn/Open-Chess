@@ -101,7 +101,7 @@ export function BulkTeamImportDialog({ open, onOpenChange, tournamentId, existin
             <code>Name, email, rating, sub</code>), and leave a blank line between teams. A CSV with{' '}
             <code>Team, Player, Email, Rating, Role</code> columns also works. The first 4 players become regulars
             and the next 2 substitutes, unless you mark them <code>sub</code> or <code>regular</code>. Names
-            that match an existing team are added to it. Add <code>Institute:</code> and <code>Club:</code> lines (or columns) to say where a team belongs. Every new player needs an email; listing an existing player with one fills in a missing email.
+            that match an existing team are added to it. Add <code>Institute:</code> and <code>Club:</code> lines (or columns) to say where a team belongs. Email is optional; listing an existing player with one fills in a missing email.
           </DialogDescription>
         </DialogHeader>
 
@@ -176,7 +176,7 @@ export function BulkTeamImportDialog({ open, onOpenChange, tournamentId, existin
                       <ul className="flex flex-col gap-1">
                         {team.players.map((p) => (
                           <li key={p.name} className="flex items-center justify-between gap-2 text-sm">
-                            <span className="truncate" title={p.email}>
+                            <span className="truncate" title={p.email ?? undefined}>
                               {p.name}
                               {p.rating ? <span className="ml-1 text-xs text-muted-foreground">({p.rating})</span> : null}
                             </span>

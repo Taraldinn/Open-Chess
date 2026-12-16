@@ -7,7 +7,7 @@ import {
   CopyIcon,
   CrownIcon,
   LinkIcon,
-  MailIcon,
+  PencilIcon,
   Loader2Icon,
   MoreVerticalIcon,
   PlusIcon,
@@ -35,9 +35,9 @@ import {
   revokeCaptainInviteAction,
   setTeamCaptainAction,
   setTeamFlagAction,
-  setTeamClubAction,
   setTeamPlayerRoleAction,
-  setTeamPlayerEmailAction,
+  updateTeamDetailsAction,
+  updateTeamPlayerAction,
 } from '@/lib/actions/teams';
 import { TeamFlagPicker } from '@/components/teams/TeamFlagPicker';
 import { BulkTeamImportDialog } from '@/components/teams/BulkTeamImportDialog';
@@ -91,26 +91,32 @@ function TeamCard({
   const [playerName, setPlayerName] = useState('');
   const [playerRating, setPlayerRating] = useState('');
   const [playerEmail, setPlayerEmail] = useState('');
-  const [editing, setEditing] = useState<{ id: string; email: string } | null>(null);
+  const [editing, setEditing] = useState<{ id: string; name: string; email: string; rating: string } | null>(null);
+  const [details, setDetails] = useState<{ name: string; seed: string; institute: string; club: string } | null>(null);
 
-  const [clubEdit, setClubEdit] = useState<{ institute: string; club: string } | null>(null);
+  const editTeam = () =>
+    setDetails({
+      name: team.name,
+      seed: team.seed != null ? String(team.seed) : '',
+      institute: team.institute ?? '',
+      club: team.club ?? '',
+    });
 
-  const saveClub = () => {
-    if (!clubEdit) return;
-    const { institute, club } = clubEdit;
+  const saveDetails = () => {
+    if (!details?.name.trim()) return;
     run(async () => {
-      await setTeamClubAction(team.id, institute, club);
-      setClubEdit(null);
-    }, 'Club saved');
+      await updateTeamDetailsAction(team.id, { ...details, seed: details.seed ? Number(details.seed) : null });
+      setDetails(null);
+    }, 'Team saved');
   };
 
-  const saveEmail = () => {
-    if (!editing?.email.trim()) return;
-    const { id, email } = editing;
+  const savePlayer = () => {
+    if (!editing?.name.trim()) return;
+    const { id, name, email, rating } = editing;
     run(async () => {
-      await setTeamPlayerEmailAction(id, email);
+      await updateTeamPlayerAction(id, { name, email, rating: rating ? Number(rating) : null });
       setEditing(null);
-    }, 'Email saved');
+    }, 'Player saved');
   };
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -137,7 +143,7 @@ function TeamCard({
 
   const addPlayer = async () => {
     const name = playerName.trim();
-    if (!name || !playerEmail.trim()) return;
+    if (!name) return;
     await run(async () => {
       await addTeamPlayerAction({
         teamId: team.id,
@@ -185,16 +191,15 @@ function TeamCard({
             {summary.regular}/{ROSTER_LIMITS.regular} regular · {summary.substitutes}/{ROSTER_LIMITS.substitute}{' '}
             substitutes
           </p>
-          {!clubEdit && (
-            <button
-              type="button"
-              className="text-left text-xs text-muted-foreground underline-offset-2 hover:underline"
-              onClick={() => setClubEdit({ institute: team.institute ?? '', club: team.club ?? '' })}
-            >
-              {team.club ? [team.institute, team.club].filter(Boolean).join(' › ') : 'Add institute and club'}
-            </button>
-          )}
+          <p className="text-xs text-muted-foreground">
+            {team.club ? [team.institute, team.club].filter(Boolean).join(' › ') : 'No institute or club'}
+          </p>
         </div>
+        <div className="flex items-center gap-1">
+        <Button variant="outline" size="sm" onClick={editTeam} disabled={Boolean(details)}>
+          <PencilIcon />
+          Edit team
+        </Button>
         <DropdownMenu>
           <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Team actions" />}>
             <MoreVerticalIcon />
@@ -218,37 +223,48 @@ function TeamCard({
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        </div>
       </div>
 
-      {clubEdit && (
+      {details && (
         <form
-          className="grid gap-2 sm:grid-cols-[1fr_1fr_auto_auto]"
+          className="grid gap-3 rounded-lg border bg-muted/30 p-3 sm:grid-cols-2"
           onSubmit={(e) => {
             e.preventDefault();
-            saveClub();
+            saveDetails();
           }}
+          onKeyDown={(e) => e.key === 'Escape' && setDetails(null)}
         >
-          <Input
-            autoFocus
-            list="institute-names"
-            aria-label="Institute name"
-            placeholder="Institute name"
-            value={clubEdit.institute}
-            onChange={(e) => setClubEdit({ ...clubEdit, institute: e.currentTarget.value })}
-          />
-          <Input
-            list="club-names"
-            aria-label="Club name"
-            placeholder="Club name"
-            value={clubEdit.club}
-            onChange={(e) => setClubEdit({ ...clubEdit, club: e.currentTarget.value })}
-          />
-          <Button type="submit" size="sm" disabled={busy}>
-            Save
-          </Button>
-          <Button type="button" size="sm" variant="ghost" onClick={() => setClubEdit(null)}>
-            Cancel
-          </Button>
+          {(
+            [
+              { key: 'name', label: 'Team name', list: undefined },
+              { key: 'seed', label: 'Seed', list: undefined },
+              { key: 'institute', label: 'Institute', list: 'institute-names' },
+              { key: 'club', label: 'Club', list: 'club-names' },
+            ] as const
+          ).map((field) => (
+            <label key={field.key} className="flex flex-col gap-1 text-xs font-medium">
+              {field.label}
+              <Input
+                autoFocus={field.key === 'name'}
+                required={field.key === 'name'}
+                type={field.key === 'seed' ? 'number' : 'text'}
+                min={field.key === 'seed' ? 1 : undefined}
+                max={field.key === 'seed' ? 999 : undefined}
+                list={field.list}
+                value={details[field.key]}
+                onChange={(e) => setDetails({ ...details, [field.key]: e.currentTarget.value })}
+              />
+            </label>
+          ))}
+          <div className="flex gap-2 sm:col-span-2">
+            <Button type="submit" size="sm" disabled={busy || !details.name.trim()}>
+              Save
+            </Button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => setDetails(null)}>
+              Cancel
+            </Button>
+          </div>
         </form>
       )}
 
@@ -283,7 +299,7 @@ function TeamCard({
                 {p.email ? (
                   <span className="min-w-0 break-all text-xs text-muted-foreground">{p.email}</span>
                 ) : (
-                  <Badge variant="destructive">No email</Badge>
+                  <span className="text-xs text-muted-foreground">No email</span>
                 )}
               </div>
               <div className="flex items-center gap-1">
@@ -298,10 +314,12 @@ function TeamCard({
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end" className="w-48">
                     <DropdownMenuItem
-                      onClick={() => setEditing({ id: p.id, email: p.email ?? '' })}
+                      onClick={() =>
+                        setEditing({ id: p.id, name: p.name, email: p.email ?? '', rating: p.rating ? String(p.rating) : '' })
+                      }
                     >
-                      <MailIcon />
-                      {p.email ? 'Change email' : 'Add email'}
+                      <PencilIcon />
+                      Edit player
                     </DropdownMenuItem>
                     <DropdownMenuItem
                       onClick={() =>
@@ -327,26 +345,45 @@ function TeamCard({
                 </DropdownMenu>
               </div>
               {editing?.id === p.id && (
-                <div className="flex w-full items-center gap-2">
+                <form
+                  className="grid w-full gap-2 sm:grid-cols-[1fr_1fr_80px_auto_auto]"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    savePlayer();
+                  }}
+                  onKeyDown={(e) => e.key === 'Escape' && setEditing(null)}
+                >
+                  <Input
+                    autoFocus
+                    required
+                    aria-label="Player name"
+                    placeholder="Player name"
+                    value={editing.name}
+                    onChange={(e) => setEditing({ ...editing, name: e.currentTarget.value })}
+                  />
                   <Input
                     type="email"
-                    autoFocus
                     aria-label={`Email for ${p.name}`}
-                    placeholder="Email"
+                    placeholder="Email (optional)"
                     value={editing.email}
-                    onChange={(e) => setEditing({ id: p.id, email: e.currentTarget.value })}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') saveEmail();
-                      if (e.key === 'Escape') setEditing(null);
-                    }}
+                    onChange={(e) => setEditing({ ...editing, email: e.currentTarget.value })}
                   />
-                  <Button size="sm" onClick={saveEmail} disabled={busy || !editing.email.trim()}>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={3500}
+                    aria-label="Player rating"
+                    placeholder="Rating"
+                    value={editing.rating}
+                    onChange={(e) => setEditing({ ...editing, rating: e.currentTarget.value })}
+                  />
+                  <Button type="submit" size="sm" disabled={busy || !editing.name.trim()}>
                     Save
                   </Button>
-                  <Button size="sm" variant="ghost" onClick={() => setEditing(null)}>
+                  <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(null)}>
                     Cancel
                   </Button>
-                </div>
+                </form>
               )}
             </li>
           ))}
@@ -365,7 +402,7 @@ function TeamCard({
         <Input
           aria-label="Player email"
           type="email"
-          placeholder="Email"
+          placeholder="Email (optional)"
           value={playerEmail}
           disabled={rosterFull}
           onChange={(e) => setPlayerEmail(e.currentTarget.value)}
@@ -382,7 +419,7 @@ function TeamCard({
           onChange={(e) => setPlayerRating(e.currentTarget.value)}
           onKeyDown={(e) => e.key === 'Enter' && addPlayer()}
         />
-        <Button onClick={addPlayer} disabled={busy || rosterFull || !playerName.trim() || !playerEmail.trim()}>
+        <Button onClick={addPlayer} disabled={busy || rosterFull || !playerName.trim()}>
           {busy ? <Loader2Icon className="animate-spin" /> : <PlusIcon />}
           Add
         </Button>

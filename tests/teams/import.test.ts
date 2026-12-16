@@ -118,13 +118,16 @@ describe('planTeamImport', () => {
 });
 
 describe('player emails on import', () => {
-  it('reads the email in any position and requires it for new players', () => {
+  it('reads the email in any position and treats it as optional', () => {
     const parsed = parseTeamImport('Red\nAlice, alice@example.com, 1900\nBob, 1800');
     expect(parsed.errors).toEqual([]);
     expect(parsed.teams[0].players.map((p) => p.email)).toEqual(['alice@example.com', null]);
     const plan = planTeamImport(parsed, []);
-    expect(plan.canImport).toBe(false);
-    expect(plan.teams[0].errors).toEqual(['Line 3: "Bob" needs an email address.']);
+    expect(plan.canImport).toBe(true);
+    expect(plan.teams[0].players.map((p) => [p.name, p.email])).toEqual([
+      ['Alice', 'alice@example.com'],
+      ['Bob', null],
+    ]);
   });
 
   it('rejects a malformed email', () => {

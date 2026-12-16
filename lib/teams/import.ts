@@ -214,7 +214,7 @@ export interface PlannedImportPlayer {
   name: string;
   rating: number | null;
   role: TeamRole;
-  email: string;
+  email: string | null;
 }
 
 export interface PlannedImportTeam {
@@ -279,11 +279,6 @@ export function planTeamImport(parsed: ParsedImport, existing: ExistingTeamForIm
         continue;
       }
       seen.add(key);
-      if (!p.email) {
-        errors.push(`Line ${p.line}: "${p.name}" needs an email address.`);
-        continue;
-      }
-
       const role = p.role ?? nextAvailableRole(roster);
       if (!role) {
         errors.push(

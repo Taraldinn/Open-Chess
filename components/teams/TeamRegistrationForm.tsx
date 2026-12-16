@@ -78,11 +78,6 @@ export function TeamRegistrationForm({ tournament, token }: Props) {
       return;
     }
 
-    if ([...regulars, ...subs.filter((x) => x.name.trim())].some((r) => r.name.trim() && !r.email.trim())) {
-      notify({ title: 'Email required', message: 'Every player needs an email for draws and results.', color: 'red' });
-      return;
-    }
-
     if (regulars.some((r) => !r.name.trim())) {
       notify({
         title: 'All 4 regular boards required',
@@ -205,7 +200,7 @@ export function TeamRegistrationForm({ tournament, token }: Props) {
         <CardHeader className="pb-3">
           <CardTitle className="text-lg">Team Registration</CardTitle>
           <CardDescription>
-            Pick your team flag, enter your team name, and list 4 regular board players (plus up to 2 optional substitutes). Each player needs an email to receive draws and results.
+            Pick your team flag, enter your team name, and list 4 regular board players (plus up to 2 optional substitutes). Add an email for players who want draws and results by email.
           </CardDescription>
         </CardHeader>
 
@@ -304,9 +299,8 @@ export function TeamRegistrationForm({ tournament, token }: Props) {
                   />
                   <Input
                     type="email"
-                    required
                     aria-label={`Board ${idx + 1} email`}
-                    placeholder="Email"
+                    placeholder="Email (optional)"
                     value={row.email}
                     onChange={(e) => updateRegular(idx, 'email', e.currentTarget.value)}
                   />
@@ -344,9 +338,8 @@ export function TeamRegistrationForm({ tournament, token }: Props) {
                   />
                   <Input
                     type="email"
-                    required={row.name.trim().length > 0}
                     aria-label={`Substitute ${idx + 1} email`}
-                    placeholder="Email"
+                    placeholder="Email (optional)"
                     value={row.email}
                     onChange={(e) => updateSub(idx, 'email', e.currentTarget.value)}
                   />

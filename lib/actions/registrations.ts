@@ -365,7 +365,7 @@ export async function updateRegistrationSettingsAction(
 }
 
 const teamRegistrationPlayerSchema = z.object({
-  email: z.string().trim().email('Every player needs a valid email address').max(254),
+  email: z.string().trim().email('Enter a valid email address or leave it blank').max(254).optional().or(z.literal('')),
   name: z.string().trim().min(1, 'Player name is required').max(80),
   rating: z.number().int().min(0).max(3500).optional().nullable(),
   role: z.enum(['regular', 'substitute']),

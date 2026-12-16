@@ -426,14 +426,14 @@ export async function bulkImportTeamsAction(tournamentId: string, text: string) 
     }
 
     // Match by team and name: RETURNING order is not guaranteed.
-    const emailByKey = new Map<string, string>(
+    const emailByKey = new Map<string, string | null>(
       plan.teams.flatMap((t) => t.players.map((p) => [`${teamIdByName.get(t.name)}|${p.name}`, p.email] as const))
     );
     try {
       await savePlayerEmails(
         supabase,
         validatedId,
-        (insertedPlayers ?? []).map((p: any) => ({ playerId: p.id, email: emailByKey.get(`${p.team_id}|${p.name}`)! }))
+        (insertedPlayers ?? []).map((p: any) => ({ playerId: p.id, email: emailByKey.get(`${p.team_id}|${p.name}`) }))
       );
     } catch (err) {
       await supabase.from('players').delete().in('id', (insertedPlayers ?? []).map((p: any) => p.id));
@@ -506,5 +506,66 @@ export async function setTeamClubAction(teamId: string, institute: string, club:
   const clubId = await ensureClub(supabase, team.tournament_id, institute, club);
   const { error } = await supabase.from('teams').update({ club_id: clubId }).eq('id', teamId);
   if (error) throw new Error(error.message);
+  return { success: true };
+}
+
+const teamDetailsSchema = z.object({
+  name: teamNameSchema,
+  seed: z.number().int().min(1).max(999).nullable(),
+  institute: z.string().trim().max(80),
+  club: z.string().trim().max(80),
+});
+
+/** Edits a team's name, seed and institute/club in one save. */
+export async function updateTeamDetailsAction(teamId: string, input: z.infer<typeof teamDetailsSchema>) {
+  const details = teamDetailsSchema.parse(input);
+  const supabase = (await createClient()) as Supabase;
+  const team = await loadTeam(supabase, teamId);
+  await assertTeamTournament(supabase, team.tournament_id);
+
+  // Checks the institute/club pair first, so a bad one changes nothing.
+  const clubId = await ensureClub(supabase, team.tournament_id, details.institute, details.club);
+  const { error } = await supabase
+    .from('teams')
+    .update({ name: details.name, seed: details.seed, club_id: clubId })
+    .eq('id', teamId);
+  if (error) {
+    if (error.code === '23505') throw new Error('A team with that name already exists.');
+    throw new Error(error.message);
+  }
+  return { success: true };
+}
+
+const playerDetailsSchema = z.object({
+  name: z.string().trim().min(1, 'Player name is required').max(80),
+  rating: z.number().int().min(0).max(3500).nullable(),
+  email: z.string().trim().max(254),
+});
+
+/** Edits a team player's name, rating and email. A blank email removes it. */
+export async function updateTeamPlayerAction(playerId: string, input: z.infer<typeof playerDetailsSchema>) {
+  const details = playerDetailsSchema.parse(input);
+  if (details.email && !isDeliverableEmail(details.email)) throw new Error('Enter a valid email address.');
+  const supabase = (await createClient()) as Supabase;
+  const { data: player, error } = await supabase
+    .from('players')
+    .select('id, tournament_id')
+    .eq('id', playerId)
+    .single();
+  if (error || !player) throw new Error('Player not found');
+  await assertTeamTournament(supabase, player.tournament_id);
+
+  const { error: updateError } = await supabase
+    .from('players')
+    .update({ name: details.name, rating: details.rating })
+    .eq('id', playerId);
+  if (updateError) throw new Error(updateError.message);
+
+  if (details.email) {
+    await savePlayerEmails(supabase, player.tournament_id, [{ playerId, email: details.email }]);
+  } else {
+    const { error: removeError } = await supabase.from('participant_contacts').delete().eq('player_id', playerId);
+    if (removeError) throw new Error(`Could not remove the email: ${removeError.message}`);
+  }
   return { success: true };
 }

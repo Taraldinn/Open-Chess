@@ -18,11 +18,16 @@ export async function loadPlayerEmails(supabase: any, tournamentId: string): Pro
 export async function savePlayerEmails(
   supabase: any,
   tournamentId: string,
-  entries: { playerId: string; email: string }[]
+  entries: { playerId: string; email?: string | null }[]
 ): Promise<void> {
-  if (entries.length === 0) return;
+  // Email is optional for participants: those without one simply get no contact row.
+  const rows = entries.flatMap((e) => {
+    const email = e.email?.trim();
+    return email ? [{ tournament_id: tournamentId, player_id: e.playerId, email }] : [];
+  });
+  if (rows.length === 0) return;
   const { error } = await supabase.from('participant_contacts').upsert(
-    entries.map((e) => ({ tournament_id: tournamentId, player_id: e.playerId, email: e.email.trim() })),
+    rows,
     { onConflict: 'player_id' }
   );
   if (error) throw new Error(`Could not save player emails: ${error.message}`);
