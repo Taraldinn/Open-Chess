@@ -5,6 +5,8 @@ import { verifyUserIsTournamentAdmin } from '@/lib/actions/authGuards';
 import { createClient } from '@/lib/supabase/server';
 import { TournamentManageHeader } from '@/components/tournament/TournamentManageHeader';
 import { ExportCsvButton } from '@/components/tournament/ExportCsvButton';
+import { StandingsDownloads } from '@/components/chess/StandingsDownloads';
+import { playerSheet, teamSheet } from '@/lib/exports/standingsSheet';
 import { computeStandingsEngine } from '@/lib/tiebreaks/engine';
 import { computeTeamStandings } from '@/lib/formats/teamSwiss';
 import { teamRoundResults } from '@/lib/teamRoundResults';
@@ -74,40 +76,16 @@ export default async function StandingsPage({ params, searchParams }: Props) {
 
   const teamStandings = showPlayers ? [] : computeTeamStandings({ players, games, settings, teams });
   const byRound = teamRoundResults(games, (id) => playerTeam.get(id) ?? undefined);
-  let header: string[];
-  let rows: (string | number)[][];
-
-  if (showPlayers) {
-    const standings = computeStandingsEngine({ players, games, settings });
-    header = ['#', 'Player', ...(isTeam ? ['Team'] : []), 'Played', 'W', 'D', 'L', 'Points', 'Buchholz'];
-    rows = standings.map((s) => [
-      s.rank,
-      s.playerName,
-      ...(isTeam ? [teamName.get(playerTeam.get(s.playerId) ?? '') ?? '—'] : []),
-      s.played,
-      s.wins,
-      s.draws,
-      s.losses,
-      s.score,
-      s.tiebreaks.buchholz ?? 0,
-    ]);
-  } else {
-    header = ['#', 'Team', ...rounds.map((r) => `R${r.number}`), 'MP', 'Board pts', 'Buchholz'];
-    rows = teamStandings.map((s) => [
-      s.rank,
-      s.teamName,
-      ...rounds.map((r) => {
-        const m = byRound.get(r.number)?.get(s.teamId);
-        if (!m) return '—';
-        if (!m.opponentId) return 'bye';
-        const score = m.decided ? ` ${m.own}-${m.other}` : '';
-        return `vs ${teamName.get(m.opponentId) ?? '?'}${score}`;
-      }),
-      s.matchPoints,
-      s.gamePoints,
-      s.teamBuchholz,
-    ]);
-  }
+  const after = `after round ${tournament.current_round ?? 0}`;
+  const sheet = showPlayers
+    ? playerSheet(
+        tournament.name,
+        `Player standings ${after}`,
+        computeStandingsEngine({ players, games, settings }),
+        settings?.tieBreaks,
+        isTeam ? (id) => teamName.get(playerTeam.get(id) ?? '') : undefined
+      )
+    : teamSheet(tournament.name, `Team standings ${after}`, teamStandings);
 
   const base = `/t/${slug}/manage/standings`;
 
@@ -138,9 +116,14 @@ export default async function StandingsPage({ params, searchParams }: Props) {
               </Link>
             </>
           )}
+          <StandingsDownloads
+            sheet={sheet}
+            filename={`${slug}-${showPlayers ? 'player' : 'team'}-standings`}
+            presentHref={`/t/${slug}/display?show=${showPlayers ? 'players' : 'teams'}`}
+          />
           <ExportCsvButton
             filename={`${slug}-${showPlayers ? 'players' : 'teams'}.csv`}
-            rows={[header, ...rows]}
+            rows={[sheet.columns, ...sheet.rows]}
           />
         </div>
       </div>
@@ -159,7 +142,7 @@ export default async function StandingsPage({ params, searchParams }: Props) {
         <table className="w-full text-sm">
           <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
             <tr>
-              {header.map((h) => (
+              {sheet.columns.map((h) => (
                 <th key={h} className="whitespace-nowrap px-3 py-2 font-medium">
                   {h}
                 </th>
@@ -167,7 +150,7 @@ export default async function StandingsPage({ params, searchParams }: Props) {
             </tr>
           </thead>
           <tbody className="divide-y">
-            {rows.map((row, i) => (
+            {sheet.rows.map((row, i) => (
               <tr key={i} className="hover:bg-muted/30">
                 {row.map((value, j) => (
                   <td key={j} className="px-3 py-2 tabular-nums">
@@ -178,7 +161,7 @@ export default async function StandingsPage({ params, searchParams }: Props) {
             ))}
           </tbody>
         </table>
-        {rows.length === 0 && <p className="p-6 text-center text-sm text-muted-foreground">No standings yet.</p>}
+        {sheet.rows.length === 0 && <p className="p-6 text-center text-sm text-muted-foreground">No standings yet.</p>}
       </div>
       )}
     </div>

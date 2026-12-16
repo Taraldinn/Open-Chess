@@ -10,12 +10,13 @@ import type {
   TeamInfo,
   ValidationResult,
 } from '../types';
-import type { TournamentSettings } from '@/types/database';
+import type { TieBreakType, TournamentSettings } from '@/types/database';
 import { solveSwissMatching, PlayerNode } from '../swiss/matching';
 import { assignColors, computeColorProfile } from '../swiss/colors';
 import { selectByePlayer } from '../swiss/byes';
 import { replacedPairs, shuffled, shuffleForPairs } from '../shuffle';
-import { computeStandingsEngine } from '../../tiebreaks/engine';
+import { computeStandingsEngine, TIEBREAKS } from '../../tiebreaks/engine';
+import { selectedTieBreaks } from '../../tiebreaks/labels';
 
 const TEAM_BOARD_COUNT = 4;
 
@@ -30,6 +31,8 @@ export interface TeamStandingRow {
   matchDraws: number;
   matchLosses: number;
   teamBuchholz: number;
+  /** The organizer's selected tie-breaks, worked out on match results, in their order. */
+  tiebreaks: Partial<Record<TieBreakType, number>>;
 }
 
 interface ResolvedTeam {
@@ -435,6 +438,18 @@ export function computeTeamStandings(ctx: StandingsContext): TeamStandingRow[] {
   const resolved = resolveTeams(players, teams, 1);
   const { teamGames, matchScores, gameScores } = buildTeamPastGames(players, games, settings);
 
+  // Each team as one "player", rated at its line-up's average, so the player tie-breaks apply.
+  const asPlayers: PlayerInfo[] = resolved.map(({ team, lineup }) => {
+    const rated = lineup.filter((p) => p.rating);
+    return {
+      id: team.id,
+      name: team.name,
+      seed: team.seed,
+      status: 'active',
+      rating: rated.length ? Math.round(rated.reduce((sum, p) => sum + p.rating!, 0) / rated.length) : null,
+    };
+  });
+
   const rows: TeamStandingRow[] = resolved.map(({ team }) => {
     let matchesPlayed = 0;
     let matchWins = 0;
@@ -474,6 +489,17 @@ export function computeTeamStandings(ctx: StandingsContext): TeamStandingRow[] {
       matchDraws,
       matchLosses,
       teamBuchholz,
+      tiebreaks: Object.fromEntries(
+        selectedTieBreaks(settings.tieBreaks).map((key) => [
+          key,
+          // Buchholz and wins are the figures this table already ranks and lists by.
+          key === 'buchholz'
+            ? teamBuchholz
+            : key === 'wins'
+              ? matchWins
+              : (TIEBREAKS[key]?.({ playerId: team.id, players: asPlayers, games: teamGames, scores: matchScores, settings }) ?? 0),
+        ])
+      ),
     };
   });
 

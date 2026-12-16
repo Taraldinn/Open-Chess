@@ -36,6 +36,8 @@ import {
 import { PublicPairings, PublicRoundItem } from '@/components/chess/PublicPairings';
 import { PublicTeamMatches, affiliationLabel, type PublicTeam } from '@/components/chess/PublicTeamMatches';
 import { PublicTeamStandings, type TeamRoundCell } from '@/components/chess/PublicTeamStandings';
+import { StandingsDownloads } from '@/components/chess/StandingsDownloads';
+import { playerSheet, teamSheet } from '@/lib/exports/standingsSheet';
 import { LandingContent } from '@/components/chess/LandingContent';
 import { StandingsTable } from '@/components/chess/StandingsTable';
 import { Crosstable } from '@/components/chess/Crosstable';
@@ -513,7 +515,15 @@ export function PublicPageClient({
 
         <TabsContent value="standings">
           {(() => {
+            const after = `after round ${publicRounds[publicRounds.length - 1]?.number ?? 0}`;
+            const present = `/t/${tournament.slug}/display?show=`;
             const teamTable = team && visible.standings && (
+              <div className="flex flex-col gap-2">
+              <StandingsDownloads
+                sheet={teamSheet(tournament.name, `Team standings ${after}`, team.standings)}
+                filename={`${tournament.slug}-team-standings`}
+                presentHref={`${present}teams`}
+              />
               <div className="overflow-x-auto rounded-xl border bg-card">
                 <PublicTeamStandings
                   standings={team.standings}
@@ -522,8 +532,21 @@ export function PublicPageClient({
                   results={team.results}
                 />
               </div>
+              </div>
             );
             const playerTable = visible.playerStandings && (
+              <div className="flex flex-col gap-2">
+              <StandingsDownloads
+                sheet={playerSheet(
+                  tournament.name,
+                  `Player standings ${after}`,
+                  standings,
+                  tournament.settings?.tieBreaks,
+                  team ? (id) => team.teams.find((t) => t.id === team.teamByPlayer[id])?.name : undefined
+                )}
+                filename={`${tournament.slug}-player-standings`}
+                presentHref={`${present}players`}
+              />
               <div className="overflow-x-auto rounded-xl border bg-card">
                 <StandingsTable
                   standings={standings}
@@ -531,6 +554,7 @@ export function PublicPageClient({
                   tieBreaks={tournament.settings?.tieBreaks}
                   games={visible.results ? allGames : []}
                 />
+              </div>
               </div>
             );
             // Tabs only when there is something to switch between.

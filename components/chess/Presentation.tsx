@@ -13,7 +13,8 @@ import {
 } from 'lucide-react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import type { TeamStandingRow } from '@/lib/formats/teamSwiss';
-import type { GameResult } from '@/types/database';
+import { formatTieBreak, TIEBREAK_META } from '@/lib/tiebreaks/labels';
+import type { GameResult, TieBreakType } from '@/types/database';
 import { cn } from '@/lib/utils';
 import type { PublicBoardItem, PublicRoundItem } from './PublicPairings';
 import { affiliationLabel, type PublicTeam } from './PublicTeamMatches';
@@ -29,6 +30,7 @@ interface PlayerRow {
   wins: number;
   draws: number;
   losses: number;
+  tieBreaks: string[];
 }
 
 interface Props {
@@ -48,6 +50,10 @@ interface Props {
   teamByPlayer: Record<string, string>;
   teamStandings: TeamStandingRow[];
   playerStandings: PlayerRow[];
+  /** Selected tie-breaks, in order, without "Wins". */
+  tieBreakLabels: string[];
+  /** Start with only this section switched on. */
+  only?: Section;
 }
 
 type Section = 'Welcome' | 'Matchups' | 'Boards' | 'Team standings' | 'Top players' | 'Schedule';
@@ -154,14 +160,16 @@ function Rows({ children, size }: { children: ReactNode; size: number }) {
 
 const ROW = 'grid min-h-0 items-center gap-[2vw] rounded-xl border bg-card px-[2vw]';
 
-export function Presentation({ tournament, rounds, teams, teamByPlayer, teamStandings, playerStandings }: Props) {
+export function Presentation({ tournament, rounds, teams, teamByPlayer, teamStandings, playerStandings, tieBreakLabels, only }: Props) {
   const latest = rounds[rounds.length - 1]?.number ?? 0;
   const [picked, setPicked] = useState<number | null>(null);
   const round = rounds.find((r) => r.number === (picked ?? latest)) ?? rounds[rounds.length - 1];
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(true);
   const [seconds, setSeconds] = useState(12);
-  const [off, setOff] = useState<Section[]>([]);
+  const [off, setOff] = useState<Section[]>(() =>
+    only ? (Object.keys(LOOK) as Section[]).filter((section) => section !== only) : []
+  );
   const [full, setFull] = useState(false);
   const [idle, setIdle] = useState(false);
   const [motion, setMotion] = useState<'pres-next' | 'pres-prev'>('pres-next');
@@ -328,10 +336,11 @@ export function Presentation({ tournament, rounds, teams, teamByPlayer, teamStan
     rows: { id: string; rank: number; name: string; detail?: string; cells: (string | number)[] }[],
     labels: string[]
   ) => {
-    const cols = `6vw minmax(0,1fr) repeat(${labels.length}, 10vw)`;
+    // More tie-breaks mean narrower number columns, so names keep their room.
+    const cols = `6vw minmax(0,1fr) repeat(${labels.length}, ${Math.min(10, 42 / labels.length).toFixed(2)}vw)`;
     return (
       <div className="flex h-full min-h-0 flex-col gap-[1vh]">
-        <div className="grid gap-[1vw] px-[2vw] text-[2vh] font-semibold uppercase text-muted-foreground" style={{ gridTemplateColumns: cols }}>
+        <div className="grid gap-[1vw] px-[2vw] text-[min(2vh,1vw)] font-semibold uppercase text-muted-foreground" style={{ gridTemplateColumns: cols }}>
           <span>#</span>
           <span>Name</span>
           {labels.map((l) => (
@@ -343,16 +352,16 @@ export function Presentation({ tournament, rounds, teams, teamByPlayer, teamStan
             {rows.map((r) => (
               <div
                 key={r.id}
-                className={cn('grid min-h-0 items-center gap-[1vw] rounded-lg border bg-card px-[2vw] text-[3vh] tabular-nums', r.rank === 1 && 'border-primary bg-primary/10')}
+                className={cn('grid min-h-0 items-center gap-[1vw] rounded-lg border bg-card px-[2vw] text-[min(3vh,2vw)] tabular-nums', r.rank === 1 && 'border-primary bg-primary/10')}
                 style={{ gridTemplateColumns: cols }}
               >
                 <span className="font-extrabold">{MEDALS[r.rank - 1] ?? r.rank}</span>
-                <span className="flex min-w-0 items-baseline gap-[1vw]">
+                <span className="flex min-w-0 flex-col leading-tight">
                   <span className="truncate font-semibold">{r.name}</span>
-                  <span className="truncate text-[2vh] text-muted-foreground">{r.detail}</span>
+                  <span className="truncate text-[min(1.7vh,1.1vw)] text-muted-foreground">{r.detail}</span>
                 </span>
                 {r.cells.map((c, i) => (
-                  <span key={i} className={cn('text-center', i === r.cells.length - 1 && 'font-extrabold')}>{c}</span>
+                  <span key={i} className={cn('text-center', labels[i] === 'Match pts' || labels[i] === 'Points' ? 'font-extrabold' : '')}>{c}</span>
                 ))}
               </div>
             ))}
@@ -361,6 +370,8 @@ export function Presentation({ tournament, rounds, teams, teamByPlayer, teamStan
       </div>
     );
   };
+
+  const teamExtra = (Object.keys(teamStandings[0]?.tiebreaks ?? {}) as TieBreakType[]).filter((k) => k !== 'wins');
 
   chunk(teamStandings, 10).forEach((group, i, all) =>
     slides.push({
@@ -373,9 +384,16 @@ export function Presentation({ tournament, rounds, teams, teamByPlayer, teamStan
           rank: t.rank,
           name: teamTitle(t.teamId),
           detail: affiliationLabel(teamById.get(t.teamId)),
-          cells: [t.matchWins, t.matchDraws, t.matchLosses, points(t.gamePoints), points(t.matchPoints)],
+          cells: [
+            t.matchWins,
+            t.matchDraws,
+            t.matchLosses,
+            points(t.gamePoints),
+            points(t.matchPoints),
+            ...teamExtra.map((k) => formatTieBreak(k, t.tiebreaks?.[k])),
+          ],
         })),
-        ['Won', 'Drawn', 'Lost', 'Board pts', 'Match pts']
+        ['Won', 'Drawn', 'Lost', 'Board pts', 'Match pts', ...teamExtra.map((k) => TIEBREAK_META[k].label)]
       ),
     })
   );
@@ -391,9 +409,9 @@ export function Presentation({ tournament, rounds, teams, teamByPlayer, teamStan
           rank: p.rank,
           name: p.name,
           detail: teams ? teamById.get(teamByPlayer[p.id])?.name : undefined,
-          cells: [p.wins, p.draws, p.losses, points(p.score)],
+          cells: [p.wins, p.draws, p.losses, points(p.score), ...p.tieBreaks],
         })),
-        ['Won', 'Drawn', 'Lost', 'Points']
+        ['Won', 'Drawn', 'Lost', 'Points', ...tieBreakLabels]
       ),
     })
   );

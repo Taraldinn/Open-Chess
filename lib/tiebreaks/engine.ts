@@ -13,6 +13,22 @@ import { computeAroc, computeArocCut1, computePerformanceRating } from './rating
 import { computeLiveRatingDelta } from '../ratings/elo';
 import type { TiebreakContext } from './types';
 
+export const TIEBREAKS: Record<string, (ctx: TiebreakContext) => number> = {
+  buchholz: computeBuchholz,
+  buchholz_cut1: computeBuchholzCut1,
+  buchholz_cut2: computeBuchholzCut2,
+  median_buchholz: computeMedianBuchholz,
+  sonneborn_berger: computeSonnebornBerger,
+  wins: computeWins,
+  direct_encounter: computeDirectEncounter,
+  progressive: computeProgressive,
+  koya: computeKoya,
+  games_with_black: computeGamesWithBlack,
+  aroc: computeAroc,
+  aroc_cut1: computeArocCut1,
+  performance_rating: computePerformanceRating,
+};
+
 export function computeStandingsEngine(ctx: StandingsContext): StandingRow[] {
   const { players, games, settings } = ctx;
   const scores = computePlayerScores(players, games, settings);
@@ -54,21 +70,9 @@ export function computeStandingsEngine(ctx: StandingsContext): StandingRow[] {
       settings,
     };
 
-    const tiebreaks: Record<string, number> = {
-      buchholz: computeBuchholz(tiebreakCtx),
-      buchholz_cut1: computeBuchholzCut1(tiebreakCtx),
-      buchholz_cut2: computeBuchholzCut2(tiebreakCtx),
-      median_buchholz: computeMedianBuchholz(tiebreakCtx),
-      sonneborn_berger: computeSonnebornBerger(tiebreakCtx),
-      wins: computeWins(tiebreakCtx),
-      direct_encounter: computeDirectEncounter(tiebreakCtx),
-      progressive: computeProgressive(tiebreakCtx),
-      koya: computeKoya(tiebreakCtx),
-      games_with_black: computeGamesWithBlack(tiebreakCtx),
-      aroc: computeAroc(tiebreakCtx),
-      aroc_cut1: computeArocCut1(tiebreakCtx),
-      performance_rating: computePerformanceRating(tiebreakCtx),
-    };
+    const tiebreaks: Record<string, number> = Object.fromEntries(
+      Object.entries(TIEBREAKS).map(([key, compute]) => [key, compute(tiebreakCtx)])
+    );
 
     const liveElo = computeLiveRatingDelta(player.id, players, games);
 

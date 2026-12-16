@@ -7,6 +7,8 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { TeamStandingRow } from '@/lib/formats/teamSwiss';
 import type { TeamRoundResult } from '@/lib/teamRoundResults';
 import { cn } from '@/lib/utils';
+import { formatTieBreak, TIEBREAK_META } from '@/lib/tiebreaks/labels';
+import type { TieBreakType } from '@/types/database';
 import { affiliationLabel, type PublicTeam } from './PublicTeamMatches';
 import { ResultChip, type Outcome } from './ResultChip';
 
@@ -34,6 +36,8 @@ const score = (m: TeamRoundCell) => (m.decided ? `${points(m.own)} – ${points(
 
 export function PublicTeamStandings({ standings, teams, rounds, results }: Props) {
   const teamById = new Map(teams.map((t) => [t.id, t]));
+  // "Wins" and Buchholz already have their own columns.
+  const extra = (Object.keys(standings[0]?.tiebreaks ?? {}) as TieBreakType[]).filter((k) => k !== 'wins' && k !== 'buchholz');
   const played = rounds.filter((r) => Object.keys(results[r] ?? {}).length > 0);
   const [open, setOpen] = useState<string | null>(null);
   const [round, setRound] = useState<number | null>(null);
@@ -134,6 +138,11 @@ export function PublicTeamStandings({ standings, teams, rounds, results }: Props
               ))}
               {head('Board pts', 'gamePoints', 'hidden sm:table-cell')}
               {head('Buchholz', 'teamBuchholz', 'hidden sm:table-cell')}
+              {extra.map((k) => (
+                <th key={k} className="whitespace-nowrap px-3 py-2 font-medium">
+                  {TIEBREAK_META[k].label}
+                </th>
+              ))}
             </tr>
           </thead>
           <tbody className="divide-y tabular-nums">
@@ -193,11 +202,16 @@ export function PublicTeamStandings({ standings, teams, rounds, results }: Props
                     })}
                     <td className="hidden px-3 py-2 sm:table-cell">{points(row.gamePoints)}</td>
                     <td className="hidden px-3 py-2 sm:table-cell">{points(row.teamBuchholz)}</td>
+                    {extra.map((k) => (
+                      <td key={k} className="px-3 py-2">
+                        {formatTieBreak(k, row.tiebreaks?.[k])}
+                      </td>
+                    ))}
                   </tr>
                   {isOpen && (
                     <tr className="bg-muted/20">
                       <td />
-                      <td colSpan={6 + played.length} className="px-3 py-2">
+                      <td colSpan={6 + played.length + extra.length} className="px-3 py-2">
                         <ul className="flex flex-col gap-1.5">
                           {played.map((r) => {
                             const m = results[r][row.teamId];

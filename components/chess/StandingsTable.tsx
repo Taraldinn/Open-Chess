@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { SearchIcon } from 'lucide-react';
 import type { PastGame, StandingRow } from '@/lib/formats/types';
 import type { TieBreakType } from '@/types/database';
+import { formatTieBreak, selectedTieBreaks, TIEBREAK_META } from '@/lib/tiebreaks/labels';
 import { Input } from '@/components/ui/input';
 import {
   Table,
@@ -47,22 +48,6 @@ function outcomeFor(game: PastGame, playerId: string): Outcome | null {
   }
 }
 
-const TIEBREAK_META: Record<TieBreakType, { label: string; decimals: number }> = {
-  buchholz: { label: 'Buchholz', decimals: 1 },
-  buchholz_cut1: { label: 'BH-C1', decimals: 1 },
-  buchholz_cut2: { label: 'BH-C2', decimals: 1 },
-  median_buchholz: { label: 'BH-M', decimals: 1 },
-  sonneborn_berger: { label: 'S-B', decimals: 2 },
-  wins: { label: 'Wins', decimals: 0 },
-  direct_encounter: { label: 'DE', decimals: 1 },
-  progressive: { label: 'Prog', decimals: 1 },
-  koya: { label: 'Koya', decimals: 1 },
-  games_with_black: { label: 'Black', decimals: 0 },
-  aroc: { label: 'AROC', decimals: 0 },
-  aroc_cut1: { label: 'AROC-1', decimals: 0 },
-  performance_rating: { label: 'TPR', decimals: 0 },
-};
-
 function RankCell({ rank }: { rank: number }) {
   if (rank === 1) {
     return (
@@ -92,9 +77,7 @@ export function StandingsTable({ standings, tournamentSlug, tieBreaks, games = [
     : standings;
 
   // "Won" already has its own column.
-  const activeTieBreaks = (
-    tieBreaks && tieBreaks.length > 0 ? tieBreaks : (['buchholz', 'sonneborn_berger'] as TieBreakType[])
-  ).filter((tb) => tb !== 'wins');
+  const activeTieBreaks = selectedTieBreaks(tieBreaks).filter((tb) => tb !== 'wins');
 
   return (
     <div className="flex flex-col">
@@ -179,15 +162,11 @@ export function StandingsTable({ standings, tournamentSlug, tieBreaks, games = [
               <TableCell className="font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">{row.wins}</TableCell>
               <TableCell className="tabular-nums">{row.draws}</TableCell>
               <TableCell className="font-semibold tabular-nums text-rose-700 dark:text-rose-400">{row.losses}</TableCell>
-              {activeTieBreaks.map((tb) => {
-                const val = row.tiebreaks?.[tb];
-                const decimals = TIEBREAK_META[tb]?.decimals ?? 1;
-                return (
-                  <TableCell key={tb} className="tabular-nums">
-                    {val !== undefined ? val.toFixed(decimals) : '-'}
-                  </TableCell>
-                );
-              })}
+              {activeTieBreaks.map((tb) => (
+                <TableCell key={tb} className="tabular-nums">
+                  {formatTieBreak(tb, row.tiebreaks?.[tb])}
+                </TableCell>
+              ))}
               <TableCell>
                 <div className="flex gap-1">
                   {row.colorHistory.map((col, idx) => (
