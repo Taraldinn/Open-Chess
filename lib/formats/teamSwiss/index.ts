@@ -17,6 +17,11 @@ import { selectByePlayer } from '../swiss/byes';
 import { replacedPairs, shuffled, shuffleForPairs } from '../shuffle';
 import { computeStandingsEngine, TIEBREAKS } from '../../tiebreaks/engine';
 import { selectedTieBreaks } from '../../tiebreaks/labels';
+import {
+  teamDirectEncounterClasses,
+  teamDirectEncounterPoints,
+  type TeamEncounter,
+} from '../../tiebreaks/teamDirectEncounter';
 
 const TEAM_BOARD_COUNT = 4;
 
@@ -33,6 +38,8 @@ export interface TeamStandingRow {
   teamBuchholz: number;
   /** The organizer's selected tie-breaks, worked out on match results, in their order. */
   tiebreaks: Partial<Record<TieBreakType, number>>;
+  /** Rows with the same value are level on everything the ranking uses and share a place. */
+  tieGroup: number;
 }
 
 interface ResolvedTeam {
@@ -90,7 +97,12 @@ function buildTeamPastGames(
   players: PlayerInfo[],
   pastGames: PastGame[],
   settings: TournamentSettings
-): { teamGames: PastGame[]; matchScores: Map<string, number>; gameScores: Map<string, number> } {
+): {
+  teamGames: PastGame[];
+  matchScores: Map<string, number>;
+  gameScores: Map<string, number>;
+  encounters: TeamEncounter[];
+} {
   const playerTeam = new Map<string, string>();
   for (const p of players) {
     if (p.teamId) playerTeam.set(p.id, p.teamId);
@@ -109,6 +121,7 @@ function buildTeamPastGames(
   const teamGames: PastGame[] = [];
   const matchScores = new Map<string, number>();
   const gameScores = new Map<string, number>();
+  const encounters: TeamEncounter[] = [];
 
   for (const [roundNum, rGames] of Array.from(rounds.entries()).sort((a, b) => a[0] - b[0])) {
     const matchMap = new Map<
@@ -217,6 +230,7 @@ function buildTeamPastGames(
       }
 
       gameScores.set(m.teamB, (gameScores.get(m.teamB) ?? 0) + m.ptsB);
+      encounters.push({ teamA: m.teamA, teamB: m.teamB, ptsA: m.ptsA, ptsB: m.ptsB });
 
       const whiteTeam = m.board1WhiteTeam;
       const blackTeam = whiteTeam === m.teamA ? m.teamB : m.teamA;
@@ -246,7 +260,7 @@ function buildTeamPastGames(
     }
   }
 
-  return { teamGames, matchScores, gameScores };
+  return { teamGames, matchScores, gameScores, encounters };
 }
 
 export class TeamSwissEngine implements FormatEngine {
@@ -436,7 +450,7 @@ export class TeamSwissEngine implements FormatEngine {
 export function computeTeamStandings(ctx: StandingsContext): TeamStandingRow[] {
   const { players, games, settings, teams } = ctx;
   const resolved = resolveTeams(players, teams, 1);
-  const { teamGames, matchScores, gameScores } = buildTeamPastGames(players, games, settings);
+  const { teamGames, matchScores, gameScores, encounters } = buildTeamPastGames(players, games, settings);
 
   // Each team as one "player", rated at its line-up's average, so the player tie-breaks apply.
   const asPlayers: PlayerInfo[] = resolved.map(({ team, lineup }) => {
@@ -497,21 +511,69 @@ export function computeTeamStandings(ctx: StandingsContext): TeamStandingRow[] {
             ? teamBuchholz
             : key === 'wins'
               ? matchWins
-              : (TIEBREAKS[key]?.({ playerId: team.id, players: asPlayers, games: teamGames, scores: matchScores, settings }) ?? 0),
+              : key === 'direct_encounter'
+                ? 0 // worked out per level group while ranking, below
+                : (TIEBREAKS[key]?.({ playerId: team.id, players: asPlayers, games: teamGames, scores: matchScores, settings }) ?? 0),
         ])
       ),
+      tieGroup: 0,
     };
   });
 
-  rows.sort((a, b) => {
-    if (b.matchPoints !== a.matchPoints) return b.matchPoints - a.matchPoints;
-    if (b.gamePoints !== a.gamePoints) return b.gamePoints - a.gamePoints;
-    return b.teamBuchholz - a.teamBuchholz;
-  });
+  // Rank: match points, then the selected tie-breaks in their order, then game points.
+  // Each tie-break only splits teams still level on everything before it; Direct
+  // Encounter is worked out inside that level group, as FIDE C.07 asks.
+  const seedOf = new Map(resolved.map(({ team }) => [team.id, team.seed ?? 9999]));
+  const keys = selectedTieBreaks(settings.tieBreaks);
+  const deShown = new Map<string, number>();
 
-  rows.forEach((r, idx) => {
-    r.rank = idx + 1;
-  });
+  const splitBy = (group: TeamStandingRow[], value: (r: TeamStandingRow) => number): TeamStandingRow[][] => {
+    const byValue = new Map<number, TeamStandingRow[]>();
+    for (const r of group) {
+      const v = value(r);
+      byValue.set(v, [...(byValue.get(v) ?? []), r]);
+    }
+    return Array.from(byValue.entries())
+      .sort((a, b) => b[0] - a[0])
+      .map(([, g]) => g);
+  };
 
-  return rows;
+  const steps: ((group: TeamStandingRow[]) => TeamStandingRow[][])[] = [
+    ...keys.map((key) => (group: TeamStandingRow[]) => {
+      if (key !== 'direct_encounter') return splitBy(group, (r) => r.tiebreaks[key] ?? 0);
+      const ids = group.map((r) => r.teamId);
+      if (ids.length > 1) {
+        for (const id of ids) if (!deShown.has(id)) deShown.set(id, teamDirectEncounterPoints(id, ids, encounters));
+      }
+      const classes = teamDirectEncounterClasses(ids, encounters);
+      return splitBy(group, (r) => -(classes.get(r.teamId) ?? 0));
+    }),
+    (group) => splitBy(group, (r) => r.gamePoints),
+    (group) => splitBy(group, (r) => r.teamBuchholz),
+  ];
+
+  const ordered: TeamStandingRow[][] = [];
+  const rankGroup = (group: TeamStandingRow[], step: number) => {
+    if (group.length <= 1 || step >= steps.length) {
+      ordered.push(group);
+      return;
+    }
+    for (const sub of steps[step](group)) rankGroup(sub, step + 1);
+  };
+  for (const group of splitBy(rows, (r) => r.matchPoints)) rankGroup(group, 0);
+
+  let place = 0;
+  ordered.forEach((group, idx) => {
+    // Teams still level keep seed order, and share a place in the tables.
+    group.sort((a, b) => (seedOf.get(a.teamId) ?? 9999) - (seedOf.get(b.teamId) ?? 9999));
+    for (const r of group) {
+      r.rank = ++place;
+      r.tieGroup = idx;
+    }
+  });
+  const result = ordered.flat();
+  if (keys.includes('direct_encounter')) {
+    for (const r of result) r.tiebreaks.direct_encounter = deShown.get(r.teamId) ?? 0;
+  }
+  return result;
 }

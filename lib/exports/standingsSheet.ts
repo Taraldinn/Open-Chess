@@ -18,9 +18,7 @@ export function teamSheet(title: string, subtitle: string, standings: TeamStandi
   );
   // Teams level on everything that ranks them share a place, shown as "2=", as on screen.
   const place = (row: TeamStandingRow) => {
-    const tied = standings.filter(
-      (o) => o.matchPoints === row.matchPoints && o.gamePoints === row.gamePoints && o.teamBuchholz === row.teamBuchholz
-    );
+    const tied = standings.filter((o) => o.tieGroup === row.tieGroup);
     return tied.length > 1 ? `${tied[0].rank}=` : String(row.rank);
   };
   return {

@@ -66,8 +66,7 @@ export function PublicTeamStandings({ standings, teams, rounds, results }: Props
   };
 
   // Teams level on everything share a rank, shown as "2=".
-  const level = (a: TeamStandingRow, b: TeamStandingRow) =>
-    a.matchPoints === b.matchPoints && a.gamePoints === b.gamePoints && a.teamBuchholz === b.teamBuchholz;
+  const level = (a: TeamStandingRow, b: TeamStandingRow) => a.tieGroup === b.tieGroup;
   const rankLabel = (row: TeamStandingRow) => {
     const tied = standings.filter((other) => level(other, row));
     return tied.length > 1 ? `${tied[0].rank}=` : String(row.rank);
