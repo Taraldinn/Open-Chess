@@ -211,7 +211,10 @@ export async function generateNextRoundAction(
         .eq('round_id', (lastRound as any).id)
         .eq('result', 'unplayed');
       if ((open ?? 0) > 0) {
-        throw new Error(`Cannot finish: all results in Round ${t.current_round} must be entered first.`);
+        return {
+          success: false as const,
+          error: `Cannot finish: all results in Round ${t.current_round} must be entered first.`,
+        };
       }
       await supabase
         .from('rounds')
@@ -244,9 +247,10 @@ export async function generateNextRoundAction(
   );
 
   if (unplayedInCurrent.length > 0) {
-    throw new Error(
-      `Cannot generate Round ${nextRoundNumber}: all results in Round ${t.current_round} must be entered first.`
-    );
+    return {
+      success: false as const,
+      error: `Cannot generate Round ${nextRoundNumber}: all results in Round ${t.current_round} must be entered first.`,
+    };
   }
 
   const { data: previousRound } = await supabase

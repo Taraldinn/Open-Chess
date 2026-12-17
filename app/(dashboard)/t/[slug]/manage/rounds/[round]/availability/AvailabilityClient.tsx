@@ -83,6 +83,11 @@ export function AvailabilityClient(props: Props) {
       if (roundNumber === 1) await startTournamentAction(tournamentId);
       else {
         const res = await generateNextRoundAction(tournamentId);
+        if (!res.success) {
+          notify({ title: 'Could not generate the draw', message: res.error, color: 'red' });
+          setSaving(false);
+          return;
+        }
         if (res.email) {
           notify({
             title: 'Results emailed',

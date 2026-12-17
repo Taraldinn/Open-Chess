@@ -310,6 +310,14 @@ export function RoundsManagementClient({
       const res = await generateNextRoundAction(tournament.id, {
         pairingMethod: selectedPairingMethod,
       });
+      if (!res.success) {
+        notify({
+          title: 'Cannot Generate Next Round',
+          message: res.error,
+          color: 'red',
+        });
+        return;
+      }
       if (res.success) {
         notifyEmail(res.email);
         if (res.finished) {
