@@ -347,13 +347,13 @@ export class TeamSwissEngine implements FormatEngine {
       }
 
       if (!solution) {
-        return {
-          boards: [],
-          warnings: ['No valid non-repeating team pairing found for this round.'],
-        };
+        warnings.push('Repeat team pairing was required because no non-repeating pairing was available.');
+        for (let i = 0; i + 1 < pool.length; i += 2) {
+          teamPairs.push([pool[i], pool[i + 1]]);
+        }
+      } else {
+        teamPairs = solution.pairs.map(([a, b]) => [a.player, b.player]);
       }
-
-      teamPairs = solution.pairs.map(([a, b]) => [a.player, b.player]);
     }
 
     // Expand each team match into board-by-board chess pairings (alternating colors on boards 1..4)

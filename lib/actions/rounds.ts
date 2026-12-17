@@ -793,6 +793,45 @@ export async function swapBoardPlayersAction(
   return { success: true };
 }
 
+export async function updateGameMatchupAction(
+  gameId: string,
+  whiteId: string | null,
+  blackId: string | null
+) {
+  const supabase = (await createClient()) as any;
+  const { data: game, error: fetchErr } = await supabase
+    .from('games')
+    .select('id, tournament_id')
+    .eq('id', gameId)
+    .single();
+
+  if (fetchErr || !game) {
+    return { success: false as const, error: 'Game not found.' };
+  }
+
+  await assertTournamentAdmin(game.tournament_id);
+
+  if (whiteId && blackId && whiteId === blackId) {
+    return { success: false as const, error: 'White and Black cannot be the same player.' };
+  }
+
+  const isBye = !whiteId || !blackId;
+  const { error: upErr } = await supabase
+    .from('games')
+    .update({
+      white_id: whiteId,
+      black_id: blackId,
+      ...(isBye ? { result: 'bye' } : {}),
+    } as any)
+    .eq('id', gameId);
+
+  if (upErr) {
+    return { success: false as const, error: upErr.message };
+  }
+
+  return { success: true as const };
+}
+
 export async function submitPlayerResultReportAction(
   tournamentId: string,
   gameId: string,

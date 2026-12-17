@@ -43,6 +43,7 @@ import { RoundSteps, roundStage } from '@/components/chess/RoundSteps';
 import {
   setGameResultAction,
   flipBoardColorsAction,
+  updateGameMatchupAction,
   resolvePlayerResultReportAction,
   generateNextRoundAction,
   publishRoundAction,
@@ -138,6 +139,8 @@ export function RoundsManagementClient({
 
   // Confirm dialogs
   const [confirmUndoOpen, setConfirmUndoOpen] = useState(false);
+  const [editMatchupsOpen, setEditMatchupsOpen] = useState(false);
+  const [editingBoardId, setEditingBoardId] = useState<string | null>(null);
   const [confirmRedoOpen, setConfirmRedoOpen] = useState(false);
   const [pendingReports, setPendingReports] = useState<Record<string, PendingResultReport>>(
     tournament.settings?.pendingResultReports || {}
@@ -509,6 +512,18 @@ export function RoundsManagementClient({
             </Button>
           )}
 
+          {/* Edit Matchups Button */}
+          {activeRound && activeRound.status !== 'completed' && !isFinished && (
+            <Button
+              variant="outline"
+              onClick={() => setEditMatchupsOpen(true)}
+              disabled={loadingAction}
+              className="gap-1.5"
+            >
+              Edit Matchups
+            </Button>
+          )}
+
           {/* Draw Undo Button */}
           {showDraw && isCurrentActiveRound && activeRound && !drawLocked && !isFinished && (
             <Button
@@ -785,6 +800,111 @@ export function RoundsManagementClient({
             <Button onClick={handleRedoDraw} disabled={loadingAction}>
               {loadingAction && <Loader2Icon className="mr-2 size-4 animate-spin" />}
               Yes, Redo Draw
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Dialog: Manual Edit Matchups */}
+      <Dialog open={editMatchupsOpen} onOpenChange={setEditMatchupsOpen}>
+        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Edit Round {activeRound?.number} Matchups</DialogTitle>
+            <DialogDescription>
+              Change White or Black players on any board. Leave Black empty for a bye.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-3 py-2">
+            {(activeRound?.games || []).map((g) => {
+              const playersList = (tournament.players || []) as Array<{
+                id: string;
+                name: string;
+                rating: number | null;
+                club: string | null;
+              }>;
+              const isSaving = editingBoardId === g.id;
+              return (
+                <div key={g.id} className="grid grid-cols-[64px_1fr_1fr] items-center gap-2 rounded-md border p-2">
+                  <span className="text-xs font-medium text-muted-foreground">Bd {g.board}</span>
+                  <select
+                    className="h-9 rounded-md border bg-background px-2 text-sm"
+                    value={g.whiteId || ''}
+                    disabled={isSaving}
+                    onChange={async (e) => {
+                      const nextWhite = e.target.value || null;
+                      setEditingBoardId(g.id);
+                      const res = await updateGameMatchupAction(g.id, nextWhite, g.blackId || null);
+                      setEditingBoardId(null);
+                      if (!res.success) {
+                        notify({ title: 'Update Failed', message: res.error, color: 'red' });
+                        return;
+                      }
+                      const wp = playersList.find((p) => p.id === nextWhite) || null;
+                      setRounds((prev) =>
+                        prev.map((r) =>
+                          r.id === activeRound?.id
+                            ? {
+                                ...r,
+                                games: r.games.map((gm) =>
+                                  gm.id === g.id ? { ...gm, whiteId: nextWhite, whitePlayer: wp } : gm
+                                ),
+                              }
+                            : r
+                        )
+                      );
+                      router.refresh();
+                    }}
+                  >
+                    <option value="">— Bye / Empty —</option>
+                    {playersList.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                  <select
+                    className="h-9 rounded-md border bg-background px-2 text-sm"
+                    value={g.blackId || ''}
+                    disabled={isSaving}
+                    onChange={async (e) => {
+                      const nextBlack = e.target.value || null;
+                      setEditingBoardId(g.id);
+                      const res = await updateGameMatchupAction(g.id, g.whiteId || null, nextBlack);
+                      setEditingBoardId(null);
+                      if (!res.success) {
+                        notify({ title: 'Update Failed', message: res.error, color: 'red' });
+                        return;
+                      }
+                      const bp = playersList.find((p) => p.id === nextBlack) || null;
+                      setRounds((prev) =>
+                        prev.map((r) =>
+                          r.id === activeRound?.id
+                            ? {
+                                ...r,
+                                games: r.games.map((gm) =>
+                                  gm.id === g.id ? { ...gm, blackId: nextBlack, blackPlayer: bp } : gm
+                                ),
+                              }
+                            : r
+                        )
+                      );
+                      router.refresh();
+                    }}
+                  >
+                    <option value="">— Bye / Empty —</option>
+                    {playersList.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              );
+            })}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditMatchupsOpen(false)}>
+              Done
             </Button>
           </DialogFooter>
         </DialogContent>
