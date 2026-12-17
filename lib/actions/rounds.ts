@@ -183,6 +183,7 @@ export async function generateNextRoundAction(
   options?: { pairingMethod?: string }
 ) {
   await assertTournamentAdmin(tournamentId);
+  try {
   const supabase = (await createClient()) as any;
 
   // Fetch tournament
@@ -397,6 +398,13 @@ export async function generateNextRoundAction(
     pairingMethod: method,
     warnings: pairingResult.warnings,
   };
+  } catch (err: any) {
+    console.error('generateNextRoundAction error:', err);
+    return {
+      success: false as const,
+      error: err?.message || 'Failed to generate next round',
+    };
+  }
 }
 
 /** A draw can be undone or redone only while its round is still being played. */
